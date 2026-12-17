@@ -507,6 +507,11 @@ test('Claude Projects come in from the data export, and Settings can remove a pr
   await shot('setup-claude-projects.png')
 
   await page.getByRole('button', { name: /Add 3 projects/ }).click()
+  // Nothing is due, so the briefing offers Claude's top suggestion for the project closest to done.
+  await expect(page.getByTestId('do-first')).toContainText('CLAUDE SUGGESTS')
+  await shot('briefing-suggestion.png', false)
+  await page.getByTestId('do-first').getByRole('button', { name: 'Add to today' }).click()
+  await expect(page.getByTestId('do-first')).toContainText('DO THIS FIRST')
   await page.getByRole('button', { name: /^Projects/ }).click()
   await expect(page.getByTestId('project-card')).toHaveCount(3)
 
