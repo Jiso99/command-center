@@ -74,7 +74,12 @@ test.beforeEach(async () => {
   tmp = mkdtempSync(path.join(os.tmpdir(), 'cc-e2e-'))
   fakeClaudeHistory(fs, path, path.join(tmp, 'home'), [path.join(tmp, 'code', 'school-essays'), path.join(tmp, 'code', 'NQDesk')])
   const started = Date.now()
-  await launch()
+  try {
+    await launch()
+  } catch (err) {
+    diagnose('failed launch', Date.now() - started, true)
+    throw err
+  }
   diagnose('launch', Date.now() - started)
 })
 
@@ -89,7 +94,7 @@ function diagnose(note: string, ms: number, afterClose = false): void {
   if (afterClose) {
     try {
       left = execFileSync('powershell', ['-NoProfile', '-Command',
-        "Get-Process | Where-Object { $_.Name -match 'electron|Command Center' } | ForEach-Object { '{0}#{1} cpu={2:N0}s started={3:HH:mm:ss}' -f $_.Name,$_.Id,$_.CPU,$_.StartTime }"], { encoding: 'utf8', timeout: 20_000 })
+        "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'electron|Command Center' } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; $t = ([regex]::Match($_.CommandLine, '--(type|utility-sub-type)=\\S+')).Value; '{0}#{1} cpu={2:N0}s {3}' -f $_.Name,$_.ProcessId,$p.CPU,$(if ($t) { $t } else { 'main' }) }"], { encoding: 'utf8', timeout: 20_000 })
         .trim().split(/\r?\n/).filter(Boolean).join(' | ')
     } catch (err) {
       left = `(could not list processes: ${(err as Error).message})`
