@@ -12,8 +12,16 @@ export const MODEL = 'onnx-community/whisper-base.en'
 
 env.allowLocalModels = false
 env.allowRemoteModels = true
-env.remoteHost = 'ccmodel://hf/'
 env.useBrowserCache = false
+// The library only checks which files exist for http(s) addresses, so it keeps
+// asking huggingface.co, and every request is sent through the app's own
+// ccmodel:// address instead (allowlisted, and kept on disk after one download).
+const HF = 'https://huggingface.co/'
+const fetchDirect = self.fetch.bind(self)
+env.fetch = (input: string | URL, init?: RequestInit) => {
+  const url = String(input)
+  return fetchDirect(url.startsWith(HF) ? `ccmodel://hf/${url.slice(HF.length)}` : url, init)
+}
 // Use the copies bundled with the app instead of a download from a CDN.
 const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown; numThreads?: number } }
 if (onnx.wasm) {

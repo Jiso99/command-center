@@ -59,7 +59,7 @@ export function handleApp(rendererDir: string): void {
 export function handleModels(modelsDir: string, upstream = 'https://huggingface.co'): void {
   protocol.handle('ccmodel', async (req) => {
     const url = new URL(req.url)
-    const cors = { 'Access-Control-Allow-Origin': '*', ...ISOLATION }
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length', ...ISOLATION }
     if (!isAllowedModelPath(url.pathname)) return new Response('Refused', { status: 403, headers: cors })
     const file = inside(modelsDir, url.pathname)
     if (!file) return new Response('Refused', { status: 403, headers: cors })
@@ -68,6 +68,21 @@ export function handleModels(modelsDir: string, upstream = 'https://huggingface.
       return new Response(body, { headers: { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Content-Length': String(body.length), ...cors } })
     } catch {
       // Not on disk yet: fetch it once.
+    }
+    const range = req.headers.get('range')
+    if (range) {
+      // A quick "does this file exist, how big is it" check: pass it through, keep nothing.
+      try {
+        const head = await net.fetch(`${upstream}${url.pathname}`, { headers: { Range: range } })
+        const headers: Record<string, string> = { 'Content-Type': head.headers.get('content-type') ?? 'application/octet-stream', ...cors }
+        for (const h of ['content-range', 'content-length']) {
+          const v = head.headers.get(h)
+          if (v) headers[h] = v
+        }
+        return new Response(head.body, { status: head.status, headers })
+      } catch (err) {
+        return new Response(`Download failed: ${(err as Error).message}`, { status: 502, headers: cors })
+      }
     }
     let res: Response
     try {
@@ -87,7 +102,7 @@ export function handleModels(modelsDir: string, upstream = 'https://huggingface.
 }
 
 async function saveStream(stream: ReadableStream<Uint8Array>, file: string): Promise<void> {
-  const tmp = `${file}.${process.pid}.part`
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.part`
   try {
     await fs.mkdir(path.dirname(file), { recursive: true })
     await pipeline(Readable.fromWeb(stream as unknown as WebReadableStream), createWriteStream(tmp))
