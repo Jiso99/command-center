@@ -72,7 +72,12 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   await app?.close()
-  rmSync(tmp, { recursive: true, force: true })
+  // Windows can hold a file for a moment after the app quits.
+  try {
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+  } catch {
+    // A leftover temp folder is harmless.
+  }
 })
 
 test('first launch finds real projects from GitHub and Claude Code', async () => {
