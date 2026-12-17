@@ -152,6 +152,9 @@ test('sample data shows the design G briefing', async () => {
   await expect(page.getByTestId('do-first')).toContainText('Finish the essay draft')
   await expect(page.getByTestId('do-first')).toContainText('60% DONE')
   await expect(page.getByTestId('sample-banner')).toBeVisible()
+  // Without a graphics chip the moving background would cost a processor core, so it holds still.
+  const hardware = await app.evaluate(({ app }) => app.getGPUFeatureStatus().gpu_compositing.startsWith('enabled'))
+  await expect(page.locator('html')).toHaveClass(hardware ? /^(?!.*\bcalm\b)/ : /\bcalm\b/)
   await expect(page.getByTestId('then-today')).toContainText('Review the backtest results')
   await expect(page.getByTestId('needs-you')).toContainText('NEEDS YOU · 2')
   await expect(page.getByTestId('attention')).toContainText('Family business and NQDesk got none of you this week.')

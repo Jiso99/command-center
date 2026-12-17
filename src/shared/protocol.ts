@@ -133,6 +133,8 @@ export interface CommandCenterApi {
   stopRun(runId: string): Promise<boolean>
   onRun(listener: (run: RunRecord) => void): () => void
   claudeStatus(): Promise<ClaudeStatus>
+  /** Whether this computer can animate the background without a processor cost (hardware drawing). */
+  smoothMotion(): Promise<boolean>
   setApiKey(key: string): Promise<ClaudeStatus>
   clearApiKey(): Promise<ClaudeStatus>
   onClaudeProgress(listener: (percent: number) => void): () => void

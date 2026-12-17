@@ -254,6 +254,8 @@ async function claudeStatus(): Promise<ClaudeStatus> {
 }
 
 ipcMain.handle('cc:claude:status', () => claudeStatus())
+/** False when Chromium draws without a graphics chip; the interface then keeps its background still. */
+ipcMain.handle('cc:display:smoothMotion', () => app.getGPUFeatureStatus().gpu_compositing.startsWith('enabled'))
 ipcMain.handle('cc:claude:setKey', async (_e, raw: string) => {
   const key = String(raw ?? '').trim()
   if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw new Error('That does not look like a Claude API key. They start with sk-ant-.')

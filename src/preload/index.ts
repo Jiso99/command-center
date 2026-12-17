@@ -52,6 +52,7 @@ const api: CommandCenterApi = {
     return () => ipcRenderer.removeListener('cc:run', handler)
   },
   claudeStatus: () => ipcRenderer.invoke('cc:claude:status'),
+  smoothMotion: () => ipcRenderer.invoke('cc:display:smoothMotion'),
   setApiKey: (key) => ipcRenderer.invoke('cc:claude:setKey', key),
   clearApiKey: () => ipcRenderer.invoke('cc:claude:clearKey'),
   updateStatus: () => ipcRenderer.invoke('cc:update:status'),

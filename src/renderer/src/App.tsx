@@ -106,6 +106,14 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    // Without a graphics chip, moving glows cost a whole processor core: keep them still.
+    void api()
+      .smoothMotion()
+      .then((smooth) => document.documentElement.classList.toggle('calm', !smooth))
+      .catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
     void api()
       .setupState()
       .then((s) => setView(s.projectCount === 0 ? { name: 'setup', firstRun: true } : { name: 'briefing' }))
