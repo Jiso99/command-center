@@ -28,15 +28,29 @@ export async function startFakeGithub(
       res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(body))
     }
-    if (req.headers.authorization !== `Bearer ${FAKE_TOKEN}`) return send(401, { message: 'Bad credentials' })
     const url = new URL(req.url ?? '/', 'http://x')
+    // Public download links, like a public repository's release files: no token, and one is refused.
+    const pub = url.pathname.match(/^\/download\/(\d+)$/)
+    if (pub && release) {
+      if (req.headers.authorization) return send(400, { message: 'Only one auth mechanism allowed' })
+      const body = Object.values(release.assets)[Number(pub[1])]
+      if (body) {
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(body.length) })
+        return res.end(body)
+      }
+    }
+    if (req.headers.authorization !== `Bearer ${FAKE_TOKEN}`) return send(401, { message: 'Bad credentials' })
     if (url.pathname === '/user') return send(200, { login: 'sam', name: 'Sam' })
     if (/^\/repos\/[^/]+\/[^/]+\/releases\/latest$/.test(url.pathname)) {
       if (!release) return send(404, { message: 'Not Found' })
       const names = Object.keys(release.assets)
       return send(200, {
         tag_name: release.tag,
-        assets: names.map((name, i) => ({ name, url: `http://${req.headers.host}/assets/${i}`, size: release!.assets[name]!.length }))
+        assets: names.map((name, i) => ({
+          name,
+          url: `http://${req.headers.host}/assets/${i}`,
+          browser_download_url: `http://${req.headers.host}/download/${i}`,
+          size: release!.assets[name]!.length }))
       })
     }
     const asset = url.pathname.match(/^\/assets\/(\d+)$/)

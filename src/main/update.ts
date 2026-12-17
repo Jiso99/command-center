@@ -20,6 +20,8 @@ const api = () => process.env.COMMAND_CENTER_GITHUB_API ?? 'https://api.github.c
 interface Asset {
   name: string
   url: string
+  /** Public download link (the repository is public). */
+  browser_download_url?: string
   size: number
 }
 
@@ -136,7 +138,9 @@ export class Updater {
   }
 
   private async download(asset: Asset, token: string | undefined, progress?: (percent: number) => void): Promise<Buffer> {
-    const res = await this.get(asset.url, token, 'application/octet-stream')
+    // The public link first: the API link redirects to storage that can refuse a request still carrying the GitHub token.
+    let res = asset.browser_download_url ? await net.fetch(asset.browser_download_url).catch(() => null) : null
+    if (!res?.ok) res = await this.get(asset.url, token, 'application/octet-stream')
     if (!res.ok || !res.body) throw new Error(`Could not download the update (${res.status}).`)
     const chunks: Uint8Array[] = []
     let got = 0
