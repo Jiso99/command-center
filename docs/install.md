@@ -51,6 +51,13 @@ Command Center sits in the menu bar on a Mac and in the taskbar corner on Window
 Closing the window keeps it running there, so Claude's runs carry on; quit from that menu.
 It starts with the computer, quietly in the background. Turn that off with **Start with the computer** in the same menu.
 
+## Updates
+
+Install by hand once (version 0.6.0 or later). After that the app updates itself.
+It looks for a new version a few seconds after it starts and every six hours, using the GitHub connection from setup (so connect GitHub there first).
+When a new version is downloaded and checked, a banner says **Update ready**; click **Restart to update**, or use the same item in the tray menu. Your data folder is not touched.
+On a Mac, keep the app in **Applications**: an app opened straight from Downloads can't replace itself.
+
 ## Your data
 
 The app keeps everything in a folder called **Command Center** inside your **Documents** folder, as plain files.

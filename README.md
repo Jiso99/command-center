@@ -4,7 +4,7 @@ A desktop app for Mac and Windows that keeps every project, commitment and Claud
 
 **The goal:** help everyone who is a "90%er" reach 100% on whatever they are working on. Every feature is judged by whether it gets things past the finish line.
 
-Status: fifth build. It lives in the menu bar (Mac) or the taskbar corner (Windows) and starts with the computer, so Claude's runs keep going with the window closed. "Let Claude handle it" hands a task to Claude, which works on its own git branch inside hard rules enforced in code. Hold Space to talk (speech is turned into text on the computer itself). Setup finds your projects on GitHub and in Claude Code history; the briefing, project cards and Idea Lab work with real files on Mac and Windows. See [how to install it](docs/install.md).
+Status: sixth build. It updates itself: each new version is published as a private GitHub release, downloaded and checked in the background, and installed with one click on "Restart to update". It lives in the menu bar (Mac) or the taskbar corner (Windows) and starts with the computer, so Claude's runs keep going with the window closed. "Let Claude handle it" hands a task to Claude, which works on its own git branch inside hard rules enforced in code. Hold Space to talk (speech is turned into text on the computer itself). Setup finds your projects on GitHub and in Claude Code history; the briefing, project cards and Idea Lab work with real files on Mac and Windows. See [how to install it](docs/install.md).
 
 ![Morning briefing](docs/screenshots/briefing.png)
 
@@ -17,6 +17,7 @@ Status: fifth build. It lives in the menu bar (Mac) or the taskbar corner (Windo
 - **Project cards.** Done, Now, Next, Needs you.
 - **Run with Claude.** Background runs at a chosen autonomy level, with hard rules enforced in code.
 - **Tray and startup.** Starts with the computer and keeps running when the window is closed.
+- **Updates itself.** Finds, downloads and checks new versions; one click installs them and your data stays put.
 
 The MVP is finished when the app can be used to continue its own development.
 
@@ -39,6 +40,7 @@ npm run package    # build installers into dist/
 - `src/engine/rules.ts` is the hard rules and autonomy tiers; every tool call in a run is judged there first.
 - `src/engine/runner.ts` runs Claude (Agent SDK, `agent.ts`) on a task in a git worktree on its own branch, with spend and time caps.
 - `src/main/tray.ts` is the tray icon and menu, and start-with-the-computer.
+- `src/main/update.ts` and `update-core.ts` check the private releases, verify each download's SHA-512 and install it; `.github/workflows/release.yml` publishes a release for every version merged to `main`.
 - `src/main/claude.ts` downloads the matching Claude Code program once, checked against its published SHA-512.
 
 ## Documents

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Briefing } from '../../shared/briefing'
+import type { UpdateStatus } from '../../shared/protocol'
 import type { RunRecord } from '../../shared/runs'
 import { isActive } from '../../shared/runs'
 import { Capture } from './parts/Capture'
@@ -41,6 +42,7 @@ export function App() {
   const [runs, setRuns] = useState<RunRecord[]>([])
   const [delegating, setDelegating] = useState<Delegation | null>(null)
   const [watching, setWatching] = useState<string | null>(null)
+  const [update, setUpdate] = useState<UpdateStatus | null>(null)
   const [listening, setListening] = useState(false)
   const holdTimer = useRef<number | null>(null)
   const holding = useRef(false)
@@ -114,6 +116,11 @@ export function App() {
       .then(setRuns)
       .catch(() => undefined)
     const offCapture = api().onCaptureRequest(() => openCapture(''))
+    void api()
+      .updateStatus()
+      .then(setUpdate)
+      .catch(() => undefined)
+    const offUpdate = api().onUpdate(setUpdate)
     const offRun = api().onRun((run) => {
       setRuns((list) => [run, ...list.filter((r) => r.id !== run.id)].sort((a, b) => b.startedAt.localeCompare(a.startedAt)))
       if (!isActive(run)) void refresh()
@@ -124,6 +131,7 @@ export function App() {
       off()
       offRun()
       offCapture()
+      offUpdate()
       clearInterval(timer)
     }
   }, [refresh])
@@ -211,6 +219,18 @@ export function App() {
               <span>Something went wrong: {error}</span>
               <button className="small-btn" onClick={() => setError(null)}>
                 Dismiss
+              </button>
+            </div>
+          )}
+
+          {update?.state === 'ready' && (
+            <div className="banner info" role="region" aria-label="Update ready">
+              <span>
+                <span className="label accent">UPDATE READY</span> Version {update.latest} is downloaded and checked. Your projects and settings stay as
+                they are.
+              </span>
+              <button className="primary sm" onClick={() => guard(() => api().installUpdate())}>
+                Restart to update
               </button>
             </div>
           )}

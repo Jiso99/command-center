@@ -54,6 +54,14 @@ const api: CommandCenterApi = {
   claudeStatus: () => ipcRenderer.invoke('cc:claude:status'),
   setApiKey: (key) => ipcRenderer.invoke('cc:claude:setKey', key),
   clearApiKey: () => ipcRenderer.invoke('cc:claude:clearKey'),
+  updateStatus: () => ipcRenderer.invoke('cc:update:status'),
+  checkForUpdate: () => ipcRenderer.invoke('cc:update:check'),
+  installUpdate: () => ipcRenderer.invoke('cc:update:install'),
+  onUpdate: (listener) => {
+    const handler = (_e: unknown, s: Parameters<typeof listener>[0]) => listener(s)
+    ipcRenderer.on('cc:update', handler)
+    return () => ipcRenderer.removeListener('cc:update', handler)
+  },
   onClaudeProgress: (listener) => {
     const handler = (_e: unknown, percent: number) => listener(percent)
     ipcRenderer.on('cc:claude:progress', handler)
