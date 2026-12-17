@@ -32,7 +32,10 @@ function getWorker(): Worker {
   worker = new Worker(new URL('./stt.worker.ts', import.meta.url), { type: 'module' })
   worker.onmessage = (e: MessageEvent<FromWorker>) => {
     const m = e.data
+    if (m.type === 'ready') console.info(`voice: speech model ready on ${m.device}`)
+    if (m.type === 'error') console.warn(`voice: ${m.message}`)
     if (m.type === 'text') {
+      console.info(`voice: heard ${JSON.stringify(m.text)} in ${m.ms} ms`)
       waiting.get(m.id)?.resolve(m.text)
       waiting.delete(m.id)
     } else if (m.type === 'error' && m.id !== undefined) {

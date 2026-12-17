@@ -183,6 +183,7 @@ test('space opens capture, and ideas are parked without changing the plan', asyn
 test('holding Space listens, and the words land in capture', async () => {
   test.setTimeout(REAL_VOICE ? 300_000 : 60_000)
   await useSampleData()
+  page.on('console', (m) => console.log(`[page ${m.type()}] ${m.text()}`))
   await page.keyboard.down('Space')
   await expect(page.getByRole('dialog', { name: 'Listening' })).toBeVisible()
   await page.waitForTimeout(3000)
@@ -190,6 +191,12 @@ test('holding Space listens, and the words land in capture', async () => {
   await page.waitForTimeout(4500)
   await page.keyboard.up('Space')
   const idea = page.getByLabel('Your idea')
+  // If voice fails, the app says why in a status line: fail with that text.
+  const outcome = await Promise.race([
+    idea.waitFor({ timeout: REAL_VOICE ? 280_000 : 15_000 }).then(() => 'capture'),
+    page.getByRole('status').waitFor({ timeout: REAL_VOICE ? 280_000 : 15_000 }).then(() => 'status')
+  ])
+  if (outcome === 'status') throw new Error(`Voice failed: ${await page.getByRole('status').innerText()}`)
   await expect(idea).toHaveValue(REAL_VOICE ? /fellow Americans/i : /^Heard \d+\.\d seconds of sound\.$/, { timeout: REAL_VOICE ? 280_000 : 15_000 })
   await expect(page.getByText('CAPTURE · FROM YOUR VOICE')).toBeVisible()
   await shot('capture-voice.png', false)
