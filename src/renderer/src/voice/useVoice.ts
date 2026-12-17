@@ -91,8 +91,8 @@ export function useVoice(): Voice {
         if (m.type === 'error' && m.id === undefined) setError(`Voice could not get ready: ${m.message}`)
       }
       listeners.add(onMsg)
-      // Get the speech model ready in the background, once.
-      getWorker().postMessage({ type: 'load' })
+      // Get the speech model ready in the background, once, after the window has settled.
+      setTimeout(() => getWorker().postMessage({ type: 'load' }), 3000)
       return () => listeners.delete(onMsg)
     })
   }, [])

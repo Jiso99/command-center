@@ -26,7 +26,8 @@ env.fetch = (input: string | URL, init?: RequestInit) => {
 const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown; numThreads?: number } }
 if (onnx.wasm) {
   onnx.wasm.wasmPaths = { wasm: new URL(wasmUrl, self.location.href).href, mjs: new URL(mjsUrl, self.location.href).href }
-  onnx.wasm.numThreads = Math.max(1, Math.min(4, (self.navigator.hardwareConcurrency || 2) - 1))
+  // Half the cores at most, so the rest of the computer (and the app's window) stays quick.
+  onnx.wasm.numThreads = Math.max(1, Math.min(4, Math.floor((self.navigator.hardwareConcurrency || 2) / 2)))
 }
 
 export type ToWorker = { type: 'load' } | { type: 'transcribe'; id: number; audio: Float32Array }
