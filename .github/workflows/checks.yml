@@ -32,6 +32,16 @@ jobs:
             installers: dist/*.exe
     steps:
       - uses: actions/checkout@v4
+      # The runner's antivirus scans every new process and file, which now and
+      # then makes app launches and git calls take tens of seconds and fails
+      # timing-based tests. Skip scanning for this checkout, temp folders and
+      # the programs the tests start (git's own CI does the same).
+      - name: Skip antivirus scanning for test folders (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP
+          Add-MpPreference -ExclusionProcess 'git.exe', 'electron.exe', 'node.exe', 'Command Center.exe'
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -73,11 +73,32 @@ async function shot(name: string, fullPage = true): Promise<void> {
 test.beforeEach(async () => {
   tmp = mkdtempSync(path.join(os.tmpdir(), 'cc-e2e-'))
   fakeClaudeHistory(fs, path, path.join(tmp, 'home'), [path.join(tmp, 'code', 'school-essays'), path.join(tmp, 'code', 'NQDesk')])
+  const started = Date.now()
   await launch()
+  diagnose(`launch took ${Date.now() - started} ms`)
 })
 
+/**
+ * On the Windows test machine, prints what is using the processor, as a
+ * notice GitHub shows on the run, to find why Windows tests run slow.
+ */
+function diagnose(note: string): void {
+  if (!process.env.CI || process.platform !== 'win32') return
+  let top = ''
+  try {
+    top = execFileSync('powershell', ['-NoProfile', '-Command',
+      "Get-Process | Sort-Object CPU -Descending | Select-Object -First 6 | ForEach-Object { '{0}#{1} cpu={2:N0}s' -f $_.Name,$_.Id,$_.CPU }"], { encoding: 'utf8', timeout: 20_000 })
+      .trim().split(/\r?\n/).join(' | ')
+  } catch (err) {
+    top = `(could not list processes: ${(err as Error).message})`
+  }
+  console.log(`::notice title=Windows timing::${test.info().title.slice(0, 40)}: ${note}. Busiest: ${top}`)
+}
+
 test.afterEach(async () => {
+  const closing = Date.now()
   await app?.close()
+  diagnose(`close took ${Date.now() - closing} ms`)
   // Windows can hold a file for a moment after the app quits.
   try {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
