@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import fs, { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fakeClaudeExport } from '../helpers/fake-export'
 import { FAKE_TOKEN, fakeClaudeHistory, startFakeGithub } from '../helpers/fake-github'
 
 /** Screenshots are saved here as proof of what the app looks like. */
@@ -49,6 +50,8 @@ async function launch(): Promise<void> {
       COMMAND_CENTER_AGENT: 'fake',
       // Updates are checked against the stand-in GitHub, which has no release unless a test adds one.
       COMMAND_CENTER_UPDATE_REPO: 'sam/command-center',
+      // Stands in for the file picked in "Pick the downloaded file".
+      COMMAND_CENTER_TEST_EXPORT: fakeClaudeExport(path.join(tmp, 'export'), new Date()),
       ...(REAL_VOICE ? {} : { COMMAND_CENTER_STT: 'fake' }),
       // GitHub's Mac test machines record pure silence from any microphone, pretend
       // or not, so there the speech clip is played into the recorder directly.
@@ -72,7 +75,13 @@ async function shot(name: string, fullPage = true): Promise<void> {
 
 test.beforeEach(async () => {
   tmp = mkdtempSync(path.join(os.tmpdir(), 'cc-e2e-'))
-  fakeClaudeHistory(fs, path, path.join(tmp, 'home'), [path.join(tmp, 'code', 'school-essays'), path.join(tmp, 'code', 'NQDesk')])
+  // The home folder and Downloads are in the history too; they must not show up as projects.
+  fakeClaudeHistory(fs, path, path.join(tmp, 'home'), [
+    path.join(tmp, 'code', 'school-essays'),
+    path.join(tmp, 'code', 'NQDesk'),
+    path.join(tmp, 'home'),
+    path.join(tmp, 'home', 'Downloads')
+  ])
   const started = Date.now()
   try {
     await launch()
@@ -448,4 +457,39 @@ test('a download that does not match its fingerprint is thrown away', async () =
   } finally {
     github.setRelease(undefined)
   }
+})
+
+test('Claude Projects come in from the data export, and Settings can remove a project', async () => {
+  await expect(page.getByRole('heading', { name: "Let's find your work." })).toBeVisible()
+  await expect(page.getByTestId('candidates')).toContainText('School essays')
+  await expect(page.getByTestId('candidates')).not.toContainText('Downloads')
+  await expect(page.locator('.cand')).toHaveCount(2)
+
+  await page.getByRole('button', { name: 'Pick the downloaded file' }).click()
+  await expect(page.getByTestId('claude-projects-card')).toContainText('3 Claude Projects found.')
+  const essay = page.locator('.cand', { hasText: 'English Discussion Post' })
+  await expect(essay).toContainText('CLAUDE PROJECT')
+  await expect(essay.getByRole('checkbox')).toBeChecked()
+  await expect(page.locator('.cand', { hasText: 'Old Idea' }).getByRole('checkbox')).not.toBeChecked()
+  // The starter project Claude makes for everyone is left out.
+  await expect(page.getByTestId('candidates')).not.toContainText('How to use Claude')
+  // NQDesk is both a Claude Code folder and a Claude Project: one row, two sources.
+  await expect(page.locator('.cand', { hasText: /nqdesk/i })).toHaveCount(1)
+  await expect(page.locator('.cand', { hasText: /nqdesk/i })).toContainText('CLAUDE PROJECT')
+  await shot('setup-claude-projects.png')
+
+  await page.getByRole('button', { name: /Add 3 projects/ }).click()
+  await page.getByRole('button', { name: /^Projects/ }).click()
+  await expect(page.getByTestId('project-card')).toHaveCount(3)
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByTestId('settings-project')).toHaveCount(3)
+  await expect(page.getByTestId('settings-project').filter({ hasText: 'English Discussion Post' })).toContainText('Claude Project')
+  await expect(page.getByTestId('app-version')).toContainText('Version')
+  await page.getByRole('button', { name: 'Remove School essays' }).click()
+  await shot('settings.png')
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.getByTestId('settings-project')).toHaveCount(2)
+  await page.getByRole('button', { name: /^Projects/ }).click()
+  await expect(page.getByTestId('project-card')).toHaveCount(2)
 })

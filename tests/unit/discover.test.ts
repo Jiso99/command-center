@@ -87,3 +87,13 @@ describe('setup from GitHub', () => {
     expect(found.githubError).toMatch(/did not accept that token/)
   })
 })
+
+describe('folders that are not projects', () => {
+  it('skips the home folder, Windows profiles, drive roots and everyday folders', async () => {
+    const { looksLikeProject } = await import('../../src/engine/discover')
+    for (const f of ['/Users/sam', '/Users/sam/', 'C:\\Users\\sam', 'C:\\', '/Users/sam/Downloads', 'C:\\Users\\sam\\Desktop', '/home/sam/Documents', '/'])
+      expect(looksLikeProject(f, '/Users/sam'), f).toBe(false)
+    for (const f of ['/Users/sam/code/NQDesk', 'C:\\Users\\sam\\games\\tycoon', '/Users/sam/Downloads/roblox-obby', 'D:\\work\\essays'])
+      expect(looksLikeProject(f, '/Users/sam'), f).toBe(true)
+  })
+})

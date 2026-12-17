@@ -173,6 +173,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .chip.amber { color: var(--amber); background: rgba(255, 182, 92, 0.1); }
 .chip.green { color: var(--green); background: rgba(110, 231, 168, 0.1); }
 .chip.accent { color: var(--accent); background: rgba(94, 230, 255, 0.08); }
+.chip.violet { color: var(--violet); background: rgba(185, 161, 255, 0.1); }
 
 .back { border: none; background: none; padding: 0; color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; }
 .back:hover { color: var(--text); }

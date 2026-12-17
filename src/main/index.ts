@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -21,8 +21,11 @@ const GITHUB_TOKEN_PAGE =
 const FROM_WINDOW = new Set<EngineRequest['type']>([
   'briefing', 'markDone', 'pushBack', 'resolveNeed', 'projects', 'project', 'updateProject', 'createProject',
   'addCommitment', 'setProgress', 'capture', 'ideas', 'setIdeaStatus', 'promoteIdea', 'setupState', 'discover',
-  'import', 'archiveSamples', 'seedSample', 'runs', 'answerRun', 'stopRun', 'chat'
+  'import', 'archiveSamples', 'seedSample', 'runs', 'answerRun', 'stopRun', 'chat', 'removeProject'
 ])
+
+/** claude.ai's page with the Export data button. */
+const CLAUDE_EXPORT_PAGE = 'https://claude.ai/settings/data-privacy-controls'
 
 /**
  * Where the data folder lives. Defaults to "Command Center" in the user's
@@ -228,6 +231,27 @@ ipcMain.handle('cc:github:disconnect', async () => {
 })
 ipcMain.handle('cc:github:tokenPage', async () => {
   await shell.openExternal(GITHUB_TOKEN_PAGE)
+})
+ipcMain.handle('cc:claude:exportPage', async () => {
+  await shell.openExternal(CLAUDE_EXPORT_PAGE)
+})
+/** The owner picks Claude's data export; only the chosen path ever reaches the engine. */
+ipcMain.handle('cc:claude:importExport', async () => {
+  let picked = process.env.COMMAND_CENTER_TEST_EXPORT
+  if (!picked) {
+    const options: Electron.OpenDialogOptions = {
+      title: "Pick Claude's data export",
+      buttonLabel: 'Use this export',
+      // Safari unpacks downloaded zips, so on a Mac the folder works too.
+      properties: process.platform === 'darwin' ? ['openFile', 'openDirectory'] : ['openFile'],
+      filters: [{ name: 'Claude data export', extensions: ['zip', 'json'] }]
+    }
+    const r = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
+    if (r.canceled || !r.filePaths[0]) return { canceled: true }
+    picked = r.filePaths[0]
+  }
+  const result = (await ask({ type: 'claudeExport', path: picked })) as object
+  return { canceled: false, ...result }
 })
 
 /** Brings in new commits from GitHub so "While you were away" stays real. */

@@ -26,7 +26,13 @@ Every pull request and every change to `main` builds fresh installers for Mac an
 The app opens on setup. It already lists the projects in your Claude Code history on this computer.
 To add your GitHub projects, click **Open GitHub's token page**, choose **All repositories**, click **Generate token**, and paste the token into the app.
 The token can only read, and it is kept in your computer's keychain, never in the data folder.
+To add your claude.ai Projects, click **Open Claude's privacy settings**, then **Export data**. Claude emails a download link within a few minutes (it works for 24 hours). Download it and click **Pick the downloaded file** (the zip, or the folder a Mac unpacks it into). Only each Project's name, description, instructions and what Claude remembers about it are read; chats are left alone. Do it again any time to bring them up to date.
+Your home folder, Downloads, Desktop and Documents are never offered as projects.
 Tick what matters and click **Add projects**. If you were using sample data, it is moved to `.archive` in the data folder, not deleted.
+
+## Settings
+
+**Settings** (top right) lists your projects. **Remove** takes one off the list (it is kept in `.archive` in the data folder). Add a project by name, or use **Find or import projects** to go back to setup. It also shows the GitHub connection, the Claude API key, the version with **Check for updates**, and **Open data folder**.
 
 ## Talking to it
 
@@ -68,4 +74,4 @@ On a Mac, keep the app in **Applications**: an app opened straight from Download
 ## Your data
 
 The app keeps everything in a folder called **Command Center** inside your **Documents** folder, as plain files.
-The **Data folder** button opens it. Syncing that folder between the Mac and the PC comes in a later build.
+**Settings > Open data folder** opens it. Syncing that folder between the Mac and the PC comes in a later build.
