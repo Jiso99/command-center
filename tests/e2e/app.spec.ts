@@ -75,30 +75,34 @@ test.beforeEach(async () => {
   fakeClaudeHistory(fs, path, path.join(tmp, 'home'), [path.join(tmp, 'code', 'school-essays'), path.join(tmp, 'code', 'NQDesk')])
   const started = Date.now()
   await launch()
-  diagnose(`launch took ${Date.now() - started} ms`)
+  diagnose('launch', Date.now() - started)
 })
 
 /**
- * On the Windows test machine, prints what is using the processor, as a
- * notice GitHub shows on the run, to find why Windows tests run slow.
+ * On the Windows test machine, reports anything unusual as a notice GitHub
+ * shows on the run (it keeps only ten per step): a slow launch or close, or
+ * app processes still running after the app was closed.
  */
-function diagnose(note: string): void {
+function diagnose(note: string, ms: number, afterClose = false): void {
   if (!process.env.CI || process.platform !== 'win32') return
-  let top = ''
-  try {
-    top = execFileSync('powershell', ['-NoProfile', '-Command',
-      "Get-Process | Sort-Object CPU -Descending | Select-Object -First 6 | ForEach-Object { '{0}#{1} cpu={2:N0}s' -f $_.Name,$_.Id,$_.CPU }"], { encoding: 'utf8', timeout: 20_000 })
-      .trim().split(/\r?\n/).join(' | ')
-  } catch (err) {
-    top = `(could not list processes: ${(err as Error).message})`
+  let left = ''
+  if (afterClose) {
+    try {
+      left = execFileSync('powershell', ['-NoProfile', '-Command',
+        "Get-Process | Where-Object { $_.Name -match 'electron|Command Center' } | ForEach-Object { '{0}#{1} cpu={2:N0}s started={3:HH:mm:ss}' -f $_.Name,$_.Id,$_.CPU,$_.StartTime }"], { encoding: 'utf8', timeout: 20_000 })
+        .trim().split(/\r?\n/).filter(Boolean).join(' | ')
+    } catch (err) {
+      left = `(could not list processes: ${(err as Error).message})`
+    }
   }
-  console.log(`::notice title=Windows timing::${test.info().title.slice(0, 40)}: ${note}. Busiest: ${top}`)
+  if (ms < 3000 && !left) return
+  console.log(`::notice title=Windows timing::${test.info().title.slice(0, 40)} (try ${test.info().retry}): ${note} took ${ms} ms.${left ? ` Still running: ${left}` : ''}`)
 }
 
 test.afterEach(async () => {
   const closing = Date.now()
   await app?.close()
-  diagnose(`close took ${Date.now() - closing} ms`)
+  diagnose('close', Date.now() - closing, true)
   // Windows can hold a file for a moment after the app quits.
   try {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
