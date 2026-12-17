@@ -299,3 +299,15 @@ test('let Claude handle it: works on a branch, asks before commands and sending,
   await expect(page.getByTestId('run-row')).toContainText('DONE')
   await shot('runs.png')
 })
+
+test('closing the window keeps it running in the tray, and opening it again brings it back', async () => {
+  await useSampleData()
+  const menu = await app.evaluate(() => (globalThis as Record<string, unknown>).__commandCenterTrayMenu as string[])
+  expect(menu).toEqual(expect.arrayContaining(['Open Command Center', 'Capture a thought…', 'Start with the computer', 'Quit Command Center']))
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([false])
+  // Opening Command Center again (a second launch, or the tray) shows the same window.
+  await app.evaluate(({ app }) => app.emit('second-instance'))
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([true])
+  await expect(page.getByTestId('do-first')).toBeVisible()
+})

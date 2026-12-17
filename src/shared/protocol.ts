@@ -125,6 +125,8 @@ export interface CommandCenterApi {
   testMic(): Promise<Uint8Array | null>
   askMic(): Promise<boolean>
   onChanged(listener: () => void): () => void
+  /** The tray's "Capture a thought". */
+  onCaptureRequest(listener: () => void): () => void
   runs(projectId?: string): Promise<RunRecord[]>
   startRun(run: StartRun): Promise<RunRecord>
   answerRun(runId: string, approvalId: string, allow: boolean): Promise<boolean>

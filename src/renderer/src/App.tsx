@@ -113,6 +113,7 @@ export function App() {
       .runs()
       .then(setRuns)
       .catch(() => undefined)
+    const offCapture = api().onCaptureRequest(() => openCapture(''))
     const offRun = api().onRun((run) => {
       setRuns((list) => [run, ...list.filter((r) => r.id !== run.id)].sort((a, b) => b.startedAt.localeCompare(a.startedAt)))
       if (!isActive(run)) void refresh()
@@ -122,6 +123,7 @@ export function App() {
     return () => {
       off()
       offRun()
+      offCapture()
       clearInterval(timer)
     }
   }, [refresh])
