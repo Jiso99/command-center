@@ -67,7 +67,7 @@ It starts with the computer, quietly in the background. Turn that off with **Sta
 ## Updates
 
 Install by hand once (version 0.6.0 or later). After that the app updates itself.
-It looks for a new version a few seconds after it starts and every six hours, using the GitHub connection from setup (so connect GitHub there first).
+It looks for a new version a few seconds after it starts, every hour, and whenever you open the window after a while. **Settings > Check for updates** looks right away. It works without GitHub connected.
 When a new version is downloaded and checked, a banner says **Update ready**; click **Restart to update**, or use the same item in the tray menu. Your data folder is not touched.
 On a Mac, keep the app in **Applications**: an app opened straight from Downloads can't replace itself.
 

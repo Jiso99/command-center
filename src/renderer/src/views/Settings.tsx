@@ -164,11 +164,9 @@ function updateText(u: UpdateStatus | null): string {
       return `Downloading version ${u.latest ?? ''}… ${u.percent ?? 0}%`
     case 'ready':
       return `Version ${u.latest} is ready. Use Restart to update at the top.`
-    case 'no-token':
-      return 'Connect GitHub to get updates.'
     case 'error':
       return u.message ?? 'Could not check for updates.'
     default:
-      return 'Updates are checked on their own every few hours.'
+      return 'New versions are looked for every hour and whenever you open the window.'
   }
 }

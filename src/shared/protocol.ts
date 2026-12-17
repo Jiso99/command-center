@@ -175,7 +175,7 @@ export interface CommandCenterApi {
 }
 
 export interface UpdateStatus {
-  state: 'idle' | 'no-token' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error'
+  state: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error'
   current: string
   latest?: string
   percent?: number

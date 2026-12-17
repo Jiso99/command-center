@@ -36,10 +36,10 @@ async function launch(): Promise<void> {
   if (process.platform === 'linux' && process.getuid?.() === 0) args.push('--no-sandbox')
   // A pretend microphone that plays a speech clip.
   args.push('--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${SPEECH}`)
-  app = await electron.launch({
-    executablePath,
-    args,
-    env: {
+  // On GitHub's Windows machines a launch now and then stalls for good (every process idle,
+  // the window never reported). Such a stalled start is ended and the app started again,
+  // up to three times; every stall is reported as a notice, so it stays visible.
+  const env = {
       ...process.env,
       COMMAND_CENTER_DATA: path.join(tmp, 'data'),
       COMMAND_CENTER_PROFILE: path.join(tmp, 'profile'),
@@ -56,10 +56,36 @@ async function launch(): Promise<void> {
       // GitHub's Mac test machines record pure silence from any microphone, pretend
       // or not, so there the speech clip is played into the recorder directly.
       ...(process.platform === 'darwin' || process.env.TEST_MIC_FILE ? { COMMAND_CENTER_TEST_MIC: SPEECH } : {})
+  }
+  for (let attempt = 1; ; attempt++) {
+    let stage = 'starting the app'
+    const started = Date.now()
+    const opening = (async () => {
+      const launched = await electron.launch({ executablePath, args, env, timeout: 50_000 })
+      stage = 'waiting for the window'
+      app = launched
+      return launched.firstWindow({ timeout: 50_000 })
+    })()
+    const stall = process.platform === 'win32' && process.env.CI && attempt < 3 ? 20_000 : 0
+    const result = await (stall ? Promise.race([opening, new Promise<null>((r) => setTimeout(() => r(null), stall))]) : opening)
+    if (result) {
+      page = result
+      break
     }
-  })
-  page = await app.firstWindow()
+    opening.catch(() => undefined)
+    console.log(`::notice title=Windows launch stall::${test.info().title.slice(0, 40)}: stalled while ${stage} for ${Date.now() - started} ms (attempt ${attempt}); starting again.`)
+    endStrayApps()
+  }
   await page.setViewportSize({ width: 1280, height: 940 })
+}
+
+/** Ends every Command Center process (Windows test machines only; tests run one at a time). */
+function endStrayApps(): void {
+  try {
+    execFileSync('taskkill', ['/F', '/T', '/IM', 'Command Center.exe'], { stdio: 'ignore', timeout: 20_000 })
+  } catch {
+    // Nothing to end.
+  }
 }
 
 /** First launch lands on setup; this picks the sample data instead. */
@@ -74,6 +100,8 @@ async function shot(name: string, fullPage = true): Promise<void> {
 }
 
 test.beforeEach(async () => {
+  // Room for restarting a stalled launch (see launch()).
+  if (process.platform === 'win32' && process.env.CI) test.setTimeout(test.info().timeout + 45_000)
   tmp = mkdtempSync(path.join(os.tmpdir(), 'cc-e2e-'))
   // The home folder and Downloads are in the history too; they must not show up as projects.
   fakeClaudeHistory(fs, path, path.join(tmp, 'home'), [

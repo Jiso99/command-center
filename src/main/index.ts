@@ -367,11 +367,16 @@ app.whenReady().then(async () => {
   if (app.isPackaged || process.env.COMMAND_CENTER_UPDATE_REPO) {
     void updater.cleanUp()
     setTimeout(() => void updater.check(), process.env.COMMAND_CENTER_UPDATE_REPO ? 500 : 10_000)
-    setInterval(() => void updater.check(), 6 * 3600_000)
+    setInterval(() => void updater.check(), 3600_000)
   }
   void ready.then(syncGithub)
   setInterval(() => void syncGithub(), 30 * 60_000)
   app.on('activate', showWindow)
+})
+
+// Opening the window looks for a new version if the last look was a while ago.
+app.on('browser-window-focus', () => {
+  if (app.isPackaged || process.env.COMMAND_CENTER_UPDATE_REPO) updater.checkIfStale()
 })
 
 app.on('window-all-closed', () => {
