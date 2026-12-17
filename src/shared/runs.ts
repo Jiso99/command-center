@@ -3,14 +3,31 @@
  * inside the hard rules. Shared by the engine (which runs them) and the window.
  */
 
-/** How much Claude may do before it stops and asks. */
-export type Tier = 'supervised' | 'balanced' | 'goal'
+/**
+ * How much Claude may do before it stops and asks. 'look' changes nothing at
+ * all: it is how "What do you think?" works.
+ */
+export type Tier = 'look' | 'supervised' | 'balanced' | 'goal'
 
-export const TIERS: { id: Tier; name: string; blurb: string }[] = [
-  { id: 'supervised', name: 'Supervised', blurb: 'Reads on its own. Asks before every change or command.' },
-  { id: 'balanced', name: 'Balanced', blurb: 'Edits files in the project on its own. Asks before commands and the internet.' },
-  { id: 'goal', name: 'Run to goal', blurb: 'Works on its own until done. Still stops at the hard rules.' }
-]
+/**
+ * What the owner asked for, in their words:
+ * - propose: "What do you think?" Claude looks and suggests a plan; nothing changes.
+ * - do: Claude does the task, asking before commands and anything leaving the computer.
+ * - goal: "Keep going until…" Claude works on its own until the goal is met, then hands back.
+ */
+export type RunMode = 'propose' | 'do' | 'goal'
+
+export const MODES: Record<RunMode, { name: string; blurb: string; tier: Tier; caps: RunCaps }> = {
+  propose: { name: 'What do you think?', blurb: 'Claude looks at the project and suggests a plan. Nothing changes until you say go.', tier: 'look', caps: { usd: 2, minutes: 10 } },
+  do: { name: 'Do it', blurb: 'Claude does it, and asks before running commands or sending anything.', tier: 'balanced', caps: { usd: 5, minutes: 30 } },
+  goal: { name: 'Keep going until…', blurb: 'Claude works on its own until the goal is met, then hands it back to you.', tier: 'goal', caps: { usd: 20, minutes: 120 } }
+}
+
+/** The name shown for a run, by what was asked (older runs: by tier). */
+export function modeName(r: Pick<RunRecord, 'mode' | 'tier'>): string {
+  if (r.mode) return MODES[r.mode].name
+  return r.tier === 'goal' ? MODES.goal.name : r.tier === 'look' ? MODES.propose.name : MODES.do.name
+}
 
 export type RunStatus = 'preparing' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -47,6 +64,8 @@ export interface RunRecord {
   goal: string
   doneWhen?: string
   tier: Tier
+  /** What the owner asked for (older runs have none). */
+  mode?: RunMode
   caps: RunCaps
   status: RunStatus
   /** The git branch the work is saved on. */
@@ -70,7 +89,7 @@ export interface StartRun {
   commitmentId?: string
   goal: string
   doneWhen?: string
-  tier: Tier
+  mode: RunMode
   caps?: Partial<RunCaps>
 }
 

@@ -4,6 +4,7 @@ import type { ZodType } from 'zod'
 import { slugify } from '../shared/projects'
 import {
   ActivityFile,
+  BriefFile,
   CommitmentsFile,
   IdeasFile,
   ProjectColor,
@@ -68,9 +69,20 @@ export class Store {
       const commitments =
         (await this.readJson(path.join('projects', id, 'commitments.json'), CommitmentsFile, problems, [])) ?? []
       const activity = (await this.readJson(path.join('projects', id, 'activity.json'), ActivityFile, problems, [])) ?? []
-      projects.push({ ...project, id, commitments, activity })
+      const brief = await this.readOptional(path.join('projects', id, 'brief.json'), BriefFile)
+      projects.push({ ...project, id, commitments, activity, brief })
     }
     return { dataDir: this.dataDir, projects, problems }
+  }
+
+  /** Reads a file that may be missing or unreadable; either way it is treated as absent. */
+  async readOptional<T>(rel: string, schema: ZodType<T>): Promise<T | undefined> {
+    try {
+      const parsed = schema.safeParse(JSON.parse(await fs.readFile(this.safePath(rel), 'utf8')))
+      return parsed.success ? parsed.data : undefined
+    } catch {
+      return undefined
+    }
   }
 
   private async readJson<T>(

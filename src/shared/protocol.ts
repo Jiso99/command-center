@@ -2,6 +2,7 @@ import type { Briefing } from './briefing'
 import type { Idea, ProjectColor } from './model'
 import type { ProjectDetail, ProjectSummary } from './projects'
 import type { RunRecord, StartRun } from './runs'
+import type { ChatMessage, ProjectBrief } from './brain'
 
 /** A project found during setup (GitHub repository and/or Claude Code folder). */
 export interface Candidate {
@@ -60,6 +61,10 @@ export type EngineRequest =
   | { type: 'startRun'; run: StartRun; claudePath?: string; apiKey?: string }
   | { type: 'answerRun'; runId: string; approvalId: string; allow: boolean }
   | { type: 'stopRun'; runId: string }
+  | { type: 'brief'; projectId: string; force?: boolean; claudePath?: string; apiKey?: string }
+  | { type: 'chat' }
+  | { type: 'sendChat'; text: string; projectId?: string; claudePath?: string; apiKey?: string }
+  | { type: 'chatAction'; messageId: string; index: number; start: boolean; claudePath?: string; apiKey?: string }
 
 export interface SetupState {
   isSample: boolean
@@ -132,6 +137,12 @@ export interface CommandCenterApi {
   answerRun(runId: string, approvalId: string, allow: boolean): Promise<boolean>
   stopRun(runId: string): Promise<boolean>
   onRun(listener: (run: RunRecord) => void): () => void
+  /** Claude's recommended next steps for a project (made fresh when the project changed). */
+  brief(projectId: string, force?: boolean): Promise<ProjectBrief>
+  chat(): Promise<ChatMessage[]>
+  sendChat(text: string, projectId?: string): Promise<ChatMessage[]>
+  /** Starts (or turns down) a run Claude offered in the chat. */
+  chatAction(messageId: string, index: number, start: boolean): Promise<ChatMessage[]>
   claudeStatus(): Promise<ClaudeStatus>
   /** Whether this computer can animate the background without a processor cost (hardware drawing). */
   smoothMotion(): Promise<boolean>

@@ -23,6 +23,7 @@ export interface RuleContext {
 }
 
 const allow: Verdict = { kind: 'allow' }
+const LOOK_ONLY = 'This run only looks and suggests a plan; it changes and runs nothing.'
 const ask = (reason: string): Verdict => ({ kind: 'ask', reason })
 const deny = (reason: string): Verdict => ({ kind: 'deny', reason })
 
@@ -83,6 +84,7 @@ export function judge(tool: string, input: Record<string, unknown>, ctx: RuleCon
       if (SECRET_FILE.test(target)) return deny(`${path.basename(target)} may hold passwords or keys, so runs never open it.`)
     }
     if (READ_TOOLS.has(tool)) return allow
+    if (ctx.tier === 'look') return deny(LOOK_ONLY)
     return ctx.tier === 'supervised' ? ask('Supervised runs ask before every change.') : allow
   }
 
@@ -91,12 +93,14 @@ export function judge(tool: string, input: Record<string, unknown>, ctx: RuleCon
     const command = String(input.command ?? '')
     const hard = commandRules(command, ctx)
     if (hard) return hard
+    if (ctx.tier === 'look') return deny(LOOK_ONLY)
     return ctx.tier === 'goal' ? allow : ask(`${tierName(ctx.tier)} runs ask before running commands.`)
   }
 
   if (WEB_TOOLS.has(tool)) {
     const text = JSON.stringify(input)
     if (MONEY.test(text)) return deny('Runs never touch brokers, exchanges or payments.')
+    if (ctx.tier === 'look') return deny(LOOK_ONLY)
     return ctx.tier === 'goal' ? allow : ask(`${tierName(ctx.tier)} runs ask before using the internet.`)
   }
 
@@ -125,7 +129,7 @@ function commandRules(command: string, ctx: RuleContext): Verdict | undefined {
 }
 
 function tierName(t: Tier): string {
-  return t === 'supervised' ? 'Supervised' : t === 'balanced' ? 'Balanced' : 'Run-to-goal'
+  return t === 'look' ? 'Look-only' : t === 'supervised' ? 'Supervised' : t === 'balanced' ? 'Balanced' : 'Run-to-goal'
 }
 
 function filePath(input: Record<string, unknown>): string | undefined {

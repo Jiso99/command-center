@@ -88,4 +88,11 @@ describe('hard rules hold in every tier', () => {
   it('never uses outside connections', () => {
     expect(kind('mcp__gmail__send', { to: 'x' })).toBe('deny')
   })
+
+  it('a look-only run reads but changes and runs nothing', () => {
+    expect(kind('Read', { file_path: `${root}/README.md` }, 'look')).toBe('allow')
+    expect(kind('Write', { file_path: `${root}/a.md` }, 'look')).toBe('deny')
+    expect(kind('Bash', { command: 'npm test' }, 'look')).toBe('deny')
+    expect(kind('WebFetch', { url: 'https://example.com' }, 'look')).toBe('deny')
+  })
 })

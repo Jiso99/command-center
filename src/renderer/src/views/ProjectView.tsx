@@ -1,4 +1,6 @@
 import type { Delegation } from '../parts/Runs'
+import type { ChatOpen } from '../parts/Chat'
+import type { NextStep } from '../../../shared/brain'
 import { useEffect, useState } from 'react'
 import type { PlanItem } from '../../../shared/briefing'
 import type { ProjectDetail } from '../../../shared/projects'
@@ -9,13 +11,15 @@ export function ProjectView({
   version,
   back,
   onError,
-  delegate
+  delegate,
+  ask
 }: {
   id: string
   version: number
   back: () => void
   onError: (m: string) => void
   delegate: (d: Delegation) => void
+  ask: (o: ChatOpen) => void
 }) {
   const [p, setP] = useState<ProjectDetail | null | undefined>(undefined)
   const [progress, setProgress] = useState(0)
@@ -108,10 +112,13 @@ export function ProjectView({
         </div>
       </section>
 
+      <TellClaude projectId={p.id} projectName={p.name} ask={ask} />
+      <Suggestions project={p} version={version} delegate={delegate} onError={onError} />
+
       <div className="row">
         <section className="card col" data-testid="col-now">
           <h2 className="label accent">NOW</h2>
-          {p.nowItem ? <TaskRow item={p.nowItem} big onError={onError} /> : <span className="muted">No open tasks.</span>}
+          {p.nowItem ? <TaskRow item={p.nowItem} big onError={onError} /> : <span className="muted">No open tasks. Claude's suggestions are above.</span>}
           {(p.nowItem || p.nextStep) && (
             <button
               className="small-btn claude-btn self-start"
@@ -260,5 +267,115 @@ function AddTask({ projectId, onError }: { projectId: string; onError: (m: strin
         </button>
       </div>
     </form>
+  )
+}
+
+/** A chat box on the project: say what you want, and Claude takes it from there. */
+function TellClaude({ projectId, projectName, ask }: { projectId: string; projectName: string; ask: (o: ChatOpen) => void }) {
+  const [text, setText] = useState('')
+  return (
+    <form
+      className="card tell-claude"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!text.trim()) return
+        ask({ projectId, projectName, say: text.trim() })
+        setText('')
+      }}
+    >
+      <input
+        className="field grow"
+        aria-label={`Tell Claude about ${projectName}`}
+        placeholder={`Tell Claude what you want for ${projectName}, or ask what's been done…`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <button className="primary sm" type="submit" disabled={!text.trim()}>
+        Send
+      </button>
+    </form>
+  )
+}
+
+/** Claude's recommended next steps, refreshed when the project changes. */
+function Suggestions({
+  project,
+  version,
+  delegate,
+  onError
+}: {
+  project: ProjectDetail
+  version: number
+  delegate: (d: Delegation) => void
+  onError: (m: string) => void
+}) {
+  const [steps, setSteps] = useState<NextStep[]>(project.steps)
+  const [state, setState] = useState<'idle' | 'thinking' | 'error'>('idle')
+  const [problem, setProblem] = useState('')
+  const [added, setAdded] = useState<Set<string>>(new Set())
+
+  const load = (force: boolean) => {
+    setState('thinking')
+    void api()
+      .brief(project.id, force)
+      .then((b) => {
+        setSteps(b.steps)
+        setState('idle')
+      })
+      .catch((e: Error) => {
+        setProblem(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+        setState('error')
+      })
+  }
+  useEffect(() => {
+    if (project.sample) return
+    load(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, version])
+
+  if (project.sample) return null
+  return (
+    <section className="card stack" data-testid="suggestions" aria-label="Claude suggests">
+      <div className="split" style={{ alignItems: 'center' }}>
+        <h2 className="label accent">
+          CLAUDE SUGGESTS {state === 'thinking' && <span className="spinner" aria-hidden="true" style={{ marginLeft: 8 }} />}
+        </h2>
+        <button className="small-btn" onClick={() => load(true)} disabled={state === 'thinking'}>
+          Think again
+        </button>
+      </div>
+      {steps.length === 0 && state === 'thinking' && <span className="muted">Claude is looking at this project…</span>}
+      {state === 'error' && <span className="amber small">{problem}</span>}
+      <ol className="steps-list">
+        {steps.map((s) => (
+          <li key={s.title} className="suggestion">
+            <div className="stack none" style={{ minWidth: 0, flex: 1 }}>
+              <span className="strong">{s.title}</span>
+              <span className="muted small">
+                {s.why}
+                {s.minutes ? ` · about ${s.minutes} min` : ''}
+              </span>
+            </div>
+            <div className="inline">
+              <button
+                className="small-btn"
+                disabled={added.has(s.title)}
+                onClick={() =>
+                  void api()
+                    .addCommitment(project.id, s.title, undefined, s.minutes)
+                    .then(() => setAdded((a) => new Set(a).add(s.title)))
+                    .catch((e: Error) => onError(e.message))
+                }
+              >
+                {added.has(s.title) ? 'Added' : 'Add to plan'}
+              </button>
+              <button className="small-btn claude-btn" onClick={() => delegate({ projectId: project.id, projectName: project.name, goal: s.title, mode: 'propose' })}>
+                Let Claude do it
+              </button>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }

@@ -4,6 +4,7 @@ import type { UpdateStatus } from '../../shared/protocol'
 import type { RunRecord } from '../../shared/runs'
 import { isActive } from '../../shared/runs'
 import { Capture } from './parts/Capture'
+import { ChatPanel, type ChatOpen } from './parts/Chat'
 import { RunPanel, RunSheet, type Delegation } from './parts/Runs'
 import { api, Levels, Orb, type HoldHandlers } from './parts/common'
 import { useVoice, type Voice } from './voice/useVoice'
@@ -42,6 +43,7 @@ export function App() {
   const [runs, setRuns] = useState<RunRecord[]>([])
   const [delegating, setDelegating] = useState<Delegation | null>(null)
   const [watching, setWatching] = useState<string | null>(null)
+  const [chat, setChat] = useState<ChatOpen | null>(null)
   const [update, setUpdate] = useState<UpdateStatus | null>(null)
   const [listening, setListening] = useState(false)
   const holdTimer = useRef<number | null>(null)
@@ -147,7 +149,7 @@ export function App() {
   // Space anywhere (when not typing): tap to type, hold to talk.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || typing() || capturing || delegating || watching) return
+      if (e.code !== 'Space' || typing() || capturing || delegating || watching || chat) return
       e.preventDefault()
       if (!e.repeat) pressStart()
     }
@@ -162,7 +164,7 @@ export function App() {
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [capturing, delegating, watching, pressStart, pressEnd])
+  }, [capturing, delegating, watching, chat, pressStart, pressEnd])
 
   useEffect(() => {
     if (!toast) return
@@ -209,12 +211,15 @@ export function App() {
               {tab('briefing', 'Briefing')}
               {tab('projects', 'Projects', briefing.needsYou.length)}
               {tab('ideas', 'Idea Lab')}
-              {tab('runs', 'Runs', runs.filter(isActive).length)}
+              {tab('runs', "Claude's work", runs.filter(isActive).length)}
             </div>
             <div className="inline">
               <button className={`talk${voice.status === 'listening' ? ' on' : ''}`} aria-label="Hold to talk, or click to type" {...hold}>
                 <Levels levels={voice.status === 'listening' ? voice.levels : undefined} />
                 {talkLabel(voice)}
+              </button>
+              <button className="small-btn claude-btn" onClick={() => setChat({ projectId: view.name === 'project' ? view.id : undefined })}>
+                Ask Claude
               </button>
               <button className="small-btn" onClick={() => void api().openDataFolder()} title="Open the data folder">
                 Data folder
@@ -271,7 +276,7 @@ export function App() {
             />
           )}
           {view.name === 'projects' && <ProjectsView version={version} open={(id) => go({ name: 'project', id })} setup={() => go({ name: 'setup', firstRun: false })} />}
-          {view.name === 'project' && <ProjectView id={view.id} version={version} back={() => go({ name: 'projects' })} onError={setError} delegate={setDelegating} />}
+          {view.name === 'project' && <ProjectView id={view.id} version={version} back={() => go({ name: 'projects' })} onError={setError} delegate={setDelegating} ask={setChat} />}
           {view.name === 'runs' && <RunsView runs={runs} open={setWatching} />}
           {view.name === 'ideas' && <IdeasView version={version} capture={() => openCapture('')} onError={setError} />}
           {view.name === 'setup' && <SetupView firstRun={view.firstRun} done={finishSetup} />}
@@ -289,7 +294,31 @@ export function App() {
           }}
         />
       )}
-      {watching && runs.find((r) => r.id === watching) && <RunPanel run={runs.find((r) => r.id === watching)!} close={() => setWatching(null)} />}
+      {watching && runs.find((r) => r.id === watching) && (
+        <RunPanel
+          run={runs.find((r) => r.id === watching)!}
+          close={() => setWatching(null)}
+          started={(run) => {
+            setRuns((list) => (list.some((r) => r.id === run.id) ? list : [run, ...list]))
+            setWatching(run.id)
+          }}
+        />
+      )}
+      {chat && (
+        <ChatPanel
+          open={chat}
+          close={() => setChat(null)}
+          showRun={(id) => {
+            setChat(null)
+            void api()
+              .runs()
+              .then((list) => {
+                setRuns(list)
+                setWatching(id)
+              })
+          }}
+        />
+      )}
       {capturing && <Capture initialText={captureText} voice={voice} close={() => setCapturing(false)} saved={setToast} />}
       {toast && (
         <div className="toast" role="status">

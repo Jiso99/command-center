@@ -1,3 +1,4 @@
+import { tidyActivity } from './brain'
 import type { Commitment, Project, ProjectColor, StoreSnapshot } from './model'
 import { parseLocal } from './model'
 
@@ -205,6 +206,11 @@ export function stamp(now: Date): string {
   return `${WEEKDAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]} · ${p(now.getHours())}:${p(now.getMinutes())}`
 }
 
+/** What got done, in plain words: Claude's rewrite when there is one, else a tidied commit message. */
+export function plainActivity(p: Pick<Project, 'brief'>, text: string): string {
+  return p.brief?.plain[text] ?? tidyActivity(text)
+}
+
 function whileAway(projects: Project[], now: Date, lastSeenAt?: Date): AwayRow[] {
   const since = lastSeenAt ? lastSeenAt.getTime() : now.getTime() - DAY
   const rows = projects.flatMap((p) =>
@@ -217,7 +223,7 @@ function whileAway(projects: Project[], now: Date, lastSeenAt?: Date): AwayRow[]
   return rows.slice(-6).map((r) => ({
     time: `${p2(r.at.getHours())}:${p2(r.at.getMinutes())}`,
     projectName: r.p.name,
-    text: r.a.text
+    text: plainActivity(r.p, r.a.text)
   }))
 }
 

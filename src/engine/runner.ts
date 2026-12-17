@@ -10,7 +10,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { formatLocal } from '../shared/model'
-import { DEFAULT_CAPS, isActive, type RunRecord, type RunStep, type StartRun } from '../shared/runs'
+import { isActive, MODES, type RunRecord, type RunStep, type StartRun } from '../shared/runs'
 import { slugify } from '../shared/projects'
 import type { Agent } from './agent'
 import { addWorktree, changedFiles, commitAll, deleteBranch, isRepo, removeWorktree } from './git'
@@ -45,6 +45,22 @@ export function rulesText(root: string): string {
   ].join('\n')
 }
 
+/** What Claude is asked to do, by what the owner asked for. */
+export function runPrompt(run: Pick<RunRecord, 'goal' | 'doneWhen' | 'projectName' | 'mode'>): string {
+  const lines = [`Goal: ${run.goal}`, `Project: ${run.projectName}`]
+  if (run.mode === 'propose') {
+    lines.push(
+      'The owner asked: what do you think? Look around the project, but change nothing and run nothing.',
+      'Reply with a short plan for a non-coder: 3 to 6 numbered steps in plain words, then one line starting',
+      '"Done when:" that says how the owner will know it is finished. No code in the reply.'
+    )
+  } else {
+    lines.push(run.doneWhen ? `Done when: ${run.doneWhen}` : 'Done when: the goal is met and the project still works.')
+    if (run.mode === 'goal') lines.push('Keep going on your own until the goal is met, then stop and hand back with your summary.')
+  }
+  return lines.join('\n')
+}
+
 export class Runner {
   private readonly live = new Map<string, { run: RunRecord; abort: AbortController; answer?: (allow: boolean) => void; timer?: NodeJS.Timeout }>()
   private readonly clock: () => Date
@@ -77,8 +93,9 @@ export class Runner {
       commitmentId: request.commitmentId,
       goal: request.goal.trim(),
       doneWhen: request.doneWhen?.trim() || undefined,
-      tier: request.tier,
-      caps: { ...DEFAULT_CAPS, ...request.caps },
+      tier: MODES[request.mode].tier,
+      mode: request.mode,
+      caps: { ...MODES[request.mode].caps, ...request.caps },
       status: 'preparing',
       branch,
       workDir,
@@ -115,11 +132,7 @@ export class Runner {
       entry.answer?.(false)
     }, run.caps.minutes * 60_000)
 
-    const prompt = [
-      `Goal: ${run.goal}`,
-      run.doneWhen ? `Done when: ${run.doneWhen}` : 'Done when: the goal is met and the project still works.',
-      `Project: ${run.projectName}`
-    ].join('\n')
+    const prompt = runPrompt(run)
 
     const result = await this.opts.agent({
       cwd: run.workDir,

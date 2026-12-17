@@ -21,7 +21,7 @@ const GITHUB_TOKEN_PAGE =
 const FROM_WINDOW = new Set<EngineRequest['type']>([
   'briefing', 'markDone', 'pushBack', 'resolveNeed', 'projects', 'project', 'updateProject', 'createProject',
   'addCommitment', 'setProgress', 'capture', 'ideas', 'setIdeaStatus', 'promoteIdea', 'setupState', 'discover',
-  'import', 'archiveSamples', 'seedSample', 'runs', 'answerRun', 'stopRun'
+  'import', 'archiveSamples', 'seedSample', 'runs', 'answerRun', 'stopRun', 'chat'
 ])
 
 /**
@@ -266,15 +266,23 @@ ipcMain.handle('cc:claude:clearKey', async () => {
   await clearSecret('claude-api-key')
   return claudeStatus()
 })
-// Starting a run: get Claude Code ready, then hand the engine the key. The interface never sees it.
-ipcMain.handle('cc:run:start', async (_e, run: StartRun) => {
+/** Gets Claude Code ready (downloaded once) and the saved key, for anything that asks Claude. The interface never sees the key. */
+async function claudeCreds(): Promise<{ claudePath?: string; apiKey?: string }> {
   let claudePath: string | undefined
   if (!FAKE_AGENT) {
     claudePath = process.env.COMMAND_CENTER_CLAUDE_PATH ??
       (await ensureClaude(claudeDir(), (url, init) => net.fetch(String(url), init), (percent) => window?.webContents.send('cc:claude:progress', percent)))
   }
-  return ask({ type: 'startRun', run, claudePath, apiKey: await loadSecret('claude-api-key') })
-})
+  return { claudePath, apiKey: await loadSecret('claude-api-key') }
+}
+ipcMain.handle('cc:run:start', async (_e, run: StartRun) => ask({ type: 'startRun', run, ...(await claudeCreds()) }))
+ipcMain.handle('cc:brief', async (_e, projectId: string, force?: boolean) => ask({ type: 'brief', projectId: String(projectId), force: Boolean(force), ...(await claudeCreds()) }))
+ipcMain.handle('cc:chat:send', async (_e, text: string, projectId?: string) =>
+  ask({ type: 'sendChat', text: String(text).slice(0, 4000), projectId: projectId ? String(projectId) : undefined, ...(await claudeCreds()) })
+)
+ipcMain.handle('cc:chat:action', async (_e, messageId: string, index: number, start: boolean) =>
+  ask({ type: 'chatAction', messageId: String(messageId), index: Number(index), start: Boolean(start), ...(await claudeCreds()) })
+)
 
 /** Where the speech model is kept after its one-time download. */
 function modelsDir(): string {

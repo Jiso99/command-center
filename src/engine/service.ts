@@ -7,6 +7,8 @@ import { claudeCodeProjects, githubRepos, githubUser, mergeCandidates, recentCom
 import type { RunRecord } from '../shared/runs'
 import { fakeAgent, sdkAgent } from './agent'
 import { Runner } from './runner'
+import { Advisor } from './advisor'
+import { fakeBrain, sdkBrain } from './brain'
 import { seedSamples } from './seed'
 import { Store } from './store'
 
@@ -20,6 +22,7 @@ export class EngineService {
   private readonly homeDir?: string
   private readonly clock: () => Date
   readonly runner: Runner
+  readonly advisor: Advisor
 
   constructor(opts: {
     dataDir: string
@@ -43,6 +46,7 @@ export class EngineService {
       onUpdate: (run) => opts.onRun?.(run),
       clock: this.clock
     })
+    this.advisor = new Advisor({ store: this.store, brain: opts.agent === 'fake' ? fakeBrain : sdkBrain, runner: this.runner, clock: this.clock })
   }
 
   async handle(request: EngineRequest): Promise<unknown> {
@@ -85,6 +89,14 @@ export class EngineService {
         return this.runner.answer(request.runId, request.approvalId, request.allow)
       case 'stopRun':
         return this.runner.stop(request.runId)
+      case 'brief':
+        return this.advisor.brief(request.projectId, request, request.force)
+      case 'chat':
+        return this.advisor.messages()
+      case 'sendChat':
+        return this.advisor.chat(request.text, request.projectId, request)
+      case 'chatAction':
+        return this.advisor.chatAction(request.messageId, request.index, request.start, request)
       case 'promoteIdea':
         return s.promoteIdea(request.ideaId, request.projectId, now)
       case 'setupState':

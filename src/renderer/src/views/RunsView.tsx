@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ClaudeStatus } from '../../../shared/protocol'
-import { isActive, type RunRecord } from '../../../shared/runs'
+import { isActive, modeName, type RunRecord } from '../../../shared/runs'
 import { api } from '../parts/common'
 import { statusLabel } from '../parts/Runs'
 
@@ -11,14 +11,18 @@ export function RunsView({ runs, open }: { runs: RunRecord[]; open: (runId: stri
     <>
       <header className="hello">
         <div className="stack tight">
-          <h1>Claude's runs</h1>
+          <h1>Claude's work</h1>
           <span className="soft" style={{ fontSize: 16 }}>
-            {active.length ? `${active.length} running now.` : 'Nothing running.'} Start one with "Let Claude handle it" on any task.
+            {active.length ? `Claude is working on ${active.length} thing${active.length === 1 ? '' : 's'} now.` : 'Claude is not working on anything right now.'}
+          </span>
+          <span className="muted small" style={{ maxWidth: 720 }}>
+            Each item is Claude working on one thing in a project, in a separate copy, so nothing of yours changes until you look. Start one from
+            "Let Claude do it" on a project, or just tell Claude what you want with Ask Claude.
           </span>
         </div>
       </header>
       <section className="card col">
-        <span className="label muted">RUNNING · {active.length}</span>
+        <span className="label muted">WORKING NOW · {active.length}</span>
         {active.length === 0 && <span className="muted">Nothing right now.</span>}
         {active.map((r) => (
           <RunRow key={r.id} r={r} open={open} />
@@ -41,9 +45,9 @@ function RunRow({ r, open }: { r: RunRecord; open: (runId: string) => void }) {
   return (
     <button className="run-row" data-testid="run-row" onClick={() => open(r.id)}>
       <span className="stack tight" style={{ minWidth: 0, textAlign: 'left' }}>
-        <span className="row-title">{r.goal}</span>
+        <span className="row-title">{r.goal.split('\n')[0]}</span>
         <span className="muted small">
-          {r.projectName} · {new Date(r.startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · $
+          {modeName(r)} · {r.projectName} · {new Date(r.startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · $
           {r.costUsd.toFixed(2)}
         </span>
       </span>
