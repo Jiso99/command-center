@@ -5,12 +5,18 @@
  */
 import { execFile } from 'node:child_process'
 
+/** No git call a run makes should take this long; past it, give up instead of hanging the run. */
+const GIT_TIMEOUT_MS = 2 * 60 * 1000
+
 export function git(cwd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    // stdin closed and no prompts: git must never sit waiting for an answer nobody can give.
+    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+    execFile('git', args, { cwd, env, windowsHide: true, timeout: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         const missing = (err as NodeJS.ErrnoException).code === 'ENOENT'
-        reject(new Error(missing ? 'Git is not installed on this computer, and runs need it to keep every change undoable.' : (stderr || err.message).trim()))
+        const slow = (err as { killed?: boolean }).killed
+        reject(new Error(missing ? 'Git is not installed on this computer, and runs need it to keep every change undoable.' : slow ? `git ${args[0]} took more than two minutes and was stopped.` : (stderr || err.message).trim()))
       } else resolve(stdout.trim())
     })
   })
