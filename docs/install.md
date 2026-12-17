@@ -28,6 +28,13 @@ To add your GitHub projects, click **Open GitHub's token page**, choose **All re
 The token can only read, and it is kept in your computer's keychain, never in the data folder.
 Tick what matters and click **Add projects**. If you were using sample data, it is moved to `.archive` in the data folder, not deleted.
 
+## Talking to it
+
+Hold **Space** (or the talk button) and speak; let go when you are done. Your words appear in the capture box to fix and park.
+A quick tap of Space opens the box for typing instead.
+The first time, the app downloads its speech model (about 80 MB) once. After that, voice works offline and nothing you say leaves the computer.
+On a Mac, the first time you talk, macOS asks to allow the microphone. Click **Allow**.
+
 ## Your data
 
 The app keeps everything in a folder called **Command Center** inside your **Documents** folder, as plain files.

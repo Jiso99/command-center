@@ -1,9 +1,12 @@
-import { app, BrowserWindow, ipcMain, shell, utilityProcess, type UtilityProcess } from 'electron'
+import { app, BrowserWindow, ipcMain, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import type { EngineRequest, FromEngine, GithubStatus, ToEngine } from '../shared/protocol'
+import { handleApp, handleModels, registerSchemes } from './protocols'
 import { clearToken, loadToken, saveToken } from './secrets'
+
+registerSchemes()
 
 /** Page where the owner makes a read-only GitHub token, with the form filled in. */
 const GITHUB_TOKEN_PAGE =
@@ -111,7 +114,7 @@ function createWindow(): void {
     return { action: 'deny' }
   })
   if (process.env.ELECTRON_RENDERER_URL) void window.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else void window.loadFile(path.join(__dirname, '../renderer/index.html'))
+  else void window.loadURL('app://ui/index.html')
   window.on('closed', () => (window = undefined))
 }
 
@@ -169,7 +172,33 @@ async function syncGithub(): Promise<void> {
   }
 }
 
+/** Where the speech model is kept after its one-time download. */
+function modelsDir(): string {
+  return process.env.COMMAND_CENTER_MODELS ?? path.join(app.getPath('userData'), 'models')
+}
+
+ipcMain.handle('cc:voice:config', () => ({ fake: process.env.COMMAND_CENTER_STT === 'fake', testMic: Boolean(process.env.COMMAND_CENTER_TEST_MIC) }))
+// Tests only: a sound file that stands in for the microphone, for test machines whose mic records silence.
+ipcMain.handle('cc:voice:testMic', async () => {
+  const file = process.env.COMMAND_CENTER_TEST_MIC
+  return file ? new Uint8Array(await fs.readFile(file)) : null
+})
+ipcMain.handle('cc:voice:askMic', async () => {
+  // macOS asks the person once; Windows uses its own privacy setting.
+  if (process.platform === 'darwin') return systemPreferences.askForMediaAccess('microphone')
+  return true
+})
+
 app.whenReady().then(async () => {
+  handleApp(path.join(__dirname, '../renderer'))
+  handleModels(modelsDir())
+  // Only the microphone may be used, and only by the app's own pages.
+  const own = (url: string) => url.startsWith('app://ui/') || (!!process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL))
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const audioOnly = permission === 'media' && !(details as { mediaTypes?: string[] }).mediaTypes?.includes('video')
+    callback(audioOnly && own(wc.getURL()))
+  })
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => permission === 'media' && own(origin + '/'))
   const lastSeenAt = await readLastSeen()
   await writeLastSeen(new Date())
   ready = startEngine(lastSeenAt)

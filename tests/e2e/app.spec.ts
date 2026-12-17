@@ -6,6 +6,11 @@ import { FAKE_TOKEN, fakeClaudeHistory, startFakeGithub } from '../helpers/fake-
 
 /** Screenshots are saved here as proof of what the app looks like. */
 const SHOTS = path.join(__dirname, '..', '..', 'docs', 'screenshots')
+/** A short public-domain speech clip played as the microphone. */
+const SPEECH = path.join(__dirname, '..', 'fixtures', 'jfk.wav')
+/** VOICE_TEST=real runs the real speech model (needs to download it once); otherwise a stand-in. */
+const REAL_VOICE = process.env.VOICE_TEST === 'real'
+const MODELS = path.join(os.tmpdir(), 'cc-test-models')
 
 let tmp: string
 let app: ElectronApplication
@@ -26,6 +31,8 @@ async function launch(): Promise<void> {
   const args = executablePath ? [] : [path.join(__dirname, '..', '..', 'out', 'main', 'index.js')]
   // The Linux test machine runs as an admin user, which Chromium's sandbox refuses.
   if (process.platform === 'linux' && process.getuid?.() === 0) args.push('--no-sandbox')
+  // A pretend microphone that plays a speech clip.
+  args.push('--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${SPEECH}`)
   app = await electron.launch({
     executablePath,
     args,
@@ -34,7 +41,12 @@ async function launch(): Promise<void> {
       COMMAND_CENTER_DATA: path.join(tmp, 'data'),
       COMMAND_CENTER_PROFILE: path.join(tmp, 'profile'),
       COMMAND_CENTER_HOME: path.join(tmp, 'home'),
-      COMMAND_CENTER_GITHUB_API: github.url
+      COMMAND_CENTER_GITHUB_API: github.url,
+      COMMAND_CENTER_MODELS: MODELS,
+      ...(REAL_VOICE ? {} : { COMMAND_CENTER_STT: 'fake' }),
+      // GitHub's Mac test machines record pure silence from any microphone, pretend
+      // or not, so there the speech clip is played into the recorder directly.
+      ...(process.platform === 'darwin' || process.env.TEST_MIC_FILE ? { COMMAND_CENTER_TEST_MIC: SPEECH } : {})
     }
   })
   page = await app.firstWindow()
@@ -47,9 +59,9 @@ async function useSampleData(): Promise<void> {
   await page.getByTestId('do-first').waitFor()
 }
 
-async function shot(name: string): Promise<void> {
+async function shot(name: string, fullPage = true): Promise<void> {
   await page.waitForTimeout(400)
-  await page.screenshot({ path: path.join(SHOTS, name), fullPage: true })
+  await page.screenshot({ path: path.join(SHOTS, name), fullPage })
 }
 
 test.beforeEach(async () => {
@@ -60,7 +72,12 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   await app?.close()
-  rmSync(tmp, { recursive: true, force: true })
+  // Windows can hold a file for a moment after the app quits.
+  try {
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+  } catch {
+    // A leftover temp folder is harmless.
+  }
 })
 
 test('first launch finds real projects from GitHub and Claude Code', async () => {
@@ -154,12 +171,14 @@ test('a project card opens into done, now, next and needs you', async () => {
 
 test('space opens capture, and ideas are parked without changing the plan', async () => {
   await useSampleData()
+  // Wait for the plan to finish loading before remembering it.
+  await expect(page.getByTestId('then-today')).toContainText('Review the backtest results')
   const plan = await page.getByTestId('then-today').innerText()
   await page.keyboard.press('Space')
   await expect(page.getByRole('dialog', { name: 'Capture a thought' })).toBeVisible()
   await page.getByLabel('Your idea').fill('Add a pet shop to the obby')
   await page.getByLabel('Where it belongs').selectOption({ label: 'Roblox game' })
-  await shot('capture.png')
+  await shot('capture.png', false)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('status')).toContainText("Parked for Roblox game. Today's plan is unchanged.")
   expect(await page.getByTestId('then-today').innerText()).toBe(plan)
@@ -169,6 +188,44 @@ test('space opens capture, and ideas are parked without changing the plan', asyn
   await shot('ideas.png')
   await page.getByRole('button', { name: 'Make it a task' }).click()
   await expect(page.getByTestId('idea')).toHaveCount(0)
+})
+
+test('holding Space listens, and the words land in capture', async () => {
+  test.setTimeout(REAL_VOICE ? 300_000 : 60_000)
+  await useSampleData()
+  const voiceLog: string[] = []
+  page.on('console', (m) => {
+    console.log(`[page ${m.type()}] ${m.text()}`)
+    if (m.text().startsWith('voice:')) voiceLog.push(m.text())
+  })
+  await page.keyboard.down('Space')
+  await expect(page.getByRole('dialog', { name: 'Listening' })).toBeVisible()
+  await page.waitForTimeout(3000)
+  await page.screenshot({ path: path.join(SHOTS, 'listening.png') })
+  await page.waitForTimeout(4500)
+  await page.keyboard.up('Space')
+  const idea = page.getByLabel('Your idea')
+  // If voice fails, the app says why in a status line: fail with that text.
+  const outcome = await Promise.race([
+    idea.waitFor({ timeout: REAL_VOICE ? 280_000 : 15_000 }).then(() => 'capture'),
+    page.getByRole('status').waitFor({ timeout: REAL_VOICE ? 280_000 : 15_000 }).then(() => 'status')
+  ])
+  if (outcome === 'status') throw new Error(`Voice failed: ${await page.getByRole('status').innerText()}\n${voiceLog.join('\n')}`)
+  // Capture opens only once the words are in, so check them now.
+  expect(await idea.inputValue(), voiceLog.join('\n')).toMatch(REAL_VOICE ? /fellow America/i : /^Heard \d+\.\d seconds of sound\.$/)
+  await expect(page.getByText('CAPTURE · FROM YOUR VOICE')).toBeVisible()
+  await shot('capture-voice.png', false)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toContainText('Parked in Idea Lab')
+})
+
+test('the talk button: a click types, holding talks', async () => {
+  await useSampleData()
+  const talk = page.getByRole('button', { name: 'Hold to talk, or click to type' }).first()
+  await talk.click()
+  await expect(page.getByLabel('Your idea')).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Capture a thought' })).toHaveCount(0)
 })
 
 test('editing a file in the data folder updates the screen on its own', async () => {

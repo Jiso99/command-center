@@ -1,12 +1,12 @@
 import type { Attention, Briefing, Nudge, PlanItem, NeedsYouRow, AwayRow } from '../../../shared/briefing'
-import { Bar, COLORS, Orb } from '../parts/common'
+import { Bar, COLORS, Orb, type HoldHandlers } from '../parts/common'
 
 export interface BriefingActions {
   done: (projectId: string, commitmentId: string) => void
   pushBack: (i: PlanItem) => void
   resolve: (r: NeedsYouRow) => void
   open: (projectId: string) => void
-  capture: () => void
+  hold: HoldHandlers
   setup: () => void
 }
 
@@ -15,7 +15,7 @@ export function BriefingView({ b, act }: { b: Briefing; act: BriefingActions }) 
     <>
       <header className="hello">
         <div className="hello-left">
-          <Orb onClick={act.capture} />
+          <Orb hold={act.hold} />
           <div className="stack tight" style={{ minWidth: 0 }}>
             <h1>{b.greeting}</h1>
             <span className="soft" style={{ fontSize: 16 }}>
