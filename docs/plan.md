@@ -29,29 +29,55 @@ Hard rules apply in every tier and are enforced by hooks and deny rules before a
 
 A goal is saved with its success checks. The engine runs the checks itself and attaches the output.
 
+## Mission
+
+For everyone who feels like a "90%er": get them to the 100% mark on whatever they are working on. Judge every feature against this.
+
 ## MVP features
 
-1. Morning briefing as the home screen
+1. Morning briefing as the home screen: what got done while away, what needs a decision, what is running, what is due, and a planned day
 2. Today plan
-3. Commitments with escalating, never blocking, reminders
-4. Voice-first capture with a voice-to-brief step
-5. Project cards
+3. Commitments with escalating, never blocking, reminders ("you have pushed this off 3 times")
+4. Voice-first capture with a voice-to-brief step that turns a ramble into goal, details and done-when
+5. Project cards (Done, Now, Next, Needs you)
 6. Run with Claude, including "let Claude handle it" on decisions
-7. Tray and startup on both systems
+7. Tray and startup on both systems, and in-app updates: the app checks for a newer version and installs it on restart with one click, keeping projects, settings and history
 
 Behaviors: projects at 90% stay visible until closed or shelved; projects untouched for days are flagged as going cold; ideas captured mid-day are parked in Idea Lab and never displace the day's plan.
 
+The look is direction G. See `design/README.md`.
+
+## Setup finds the work
+
+Rule: the least possible effort. Never ask the owner to enter by hand what the app could find. Give it a link and it does the rest.
+
+First run scans, then asks only for confirmation:
+
+- GitHub repositories, ranked by recent activity (MVP)
+- Claude Code session history on this computer (MVP)
+- A short voice check: "is this everything, and what matters most?" (MVP)
+- Recently changed folders, with permission (later)
+- School deadlines from a Brightspace link, and tasks with due dates from email (later)
+- A Claude data export, for past chats and projects (later)
+
+The app keeps watching for new repositories and folders. For sites that need a login, the owner signs in themselves in a built-in browser window; the app never sees or stores the password.
+
+## Working with Claude Duet
+
+Command Center is the finishing layer beside Duet. It does not rebuild inbox triage or news, and reads email only for tasks and due dates. After the MVP it publishes its own connector so Duet can read projects and commitments and add tasks.
+
 ## Build order
 
-0. Clickable design
+0. Clickable design (done, direction G)
 1. Local store and briefing screen
 2. Project cards and commitments
 3. Capture, typed then voice
-4. Runs, tiers and hard rules
-5. Tray and startup
-6. Self-hosting: the app works on this repository
+4. First-run setup from GitHub and Claude Code history
+5. Runs, tiers and hard rules
+6. Tray, startup and in-app updates
+7. Self-hosting: the app works on this repository
 
-Later: email and news in the briefing, schedules, Idea Lab, focus settings, themes, more connections.
+Later: Brightspace and email deadlines, schedules, Idea Lab, focus settings, themes, more connections (Slack, Outlook), the Duet connector.
 
 ## How changes are approved
 

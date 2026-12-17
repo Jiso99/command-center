@@ -2,6 +2,8 @@
 
 A desktop app for Mac and Windows that keeps every project, commitment and Claude run in one place.
 
+**The goal:** help everyone who is a "90%er" reach 100% on whatever they are working on. Every feature is judged by whether it gets things past the finish line.
+
 Status: first build. The morning briefing works with real files on Mac and Windows. See [how to install it](docs/install.md).
 
 ![Morning briefing](docs/screenshots/briefing.png)
