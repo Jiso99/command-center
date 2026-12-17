@@ -273,3 +273,27 @@ select.field { padding-right: 8px; }
 @keyframes step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .step, .spinner, .live-dot { animation: none; } }
 @media (max-width: 760px) { .tiers { grid-template-columns: 1fr; } }
+
+/* ---- Talk to Claude ---- */
+.drawer-overlay { place-items: stretch end; padding-top: 0; }
+.drawer { width: min(520px, 100vw); height: 100vh; background: var(--card-solid); box-shadow: -1px 0 0 rgba(94, 230, 255, 0.35), -24px 0 80px rgba(0, 0, 0, 0.5); padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.chat { list-style: none; margin: 0; padding: 0; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.msg { display: flex; flex-direction: column; gap: 8px; max-width: 88%; padding: 10px 14px; border-radius: 16px; line-height: 1.5; white-space: pre-wrap; animation: step-in 0.2s ease-out; }
+.msg.you { align-self: flex-end; background: rgba(94, 230, 255, 0.12); border: 1px solid rgba(94, 230, 255, 0.25); }
+.msg.claude { align-self: flex-start; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
+.msg.error-msg { border-color: rgba(255, 182, 92, 0.5); color: var(--amber); }
+.msg.thinking { flex-direction: row; align-items: center; gap: 8px; }
+.chat-action { font-size: 13px; }
+.chat-action.green { color: var(--green); }
+.chat-action.amber { color: var(--amber); }
+.run-offer { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(6, 8, 12, 0.5); white-space: normal; }
+.chat-input { display: flex; gap: 10px; align-items: flex-end; }
+.chat-input textarea { resize: none; }
+.tell-claude { display: flex; gap: 10px; align-items: center; }
+.steps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.suggestion { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid rgba(39, 48, 64, 0.6); }
+.suggestion:first-child { border-top: none; }
+.run-result .plan { white-space: pre-wrap; }
+@media (prefers-reduced-motion: reduce) { .msg { animation: none; } }
+.tell-claude .field, .chat-input .field { flex: 1; min-width: 0; }
+.tell-claude { padding: 14px 16px; }

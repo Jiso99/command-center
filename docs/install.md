@@ -35,14 +35,21 @@ A quick tap of Space opens the box for typing instead.
 The first time, the app downloads its speech model (about 80 MB) once. After that, voice works offline and nothing you say leaves the computer.
 On a Mac, the first time you talk, macOS asks to allow the microphone. Click **Allow**.
 
+## Talking to Claude
+
+Click **Ask Claude** at the top, or type in the box on any project. Say what you want ("add a task to call the printer", "fix the leaderboard") or ask "what got done this week?".
+Claude adds tasks straight to the plan. When it offers to work on something, nothing starts until you press **Yes, go**.
+Each project also shows **Claude suggests**: two or three next steps, with **Add to plan** or **Let Claude do it**. They refresh when something new gets done; **Think again** asks for fresh ones.
+This uses this computer's Claude sign-in (or the API key under **Claude's work**).
+
 ## Letting Claude work
 
 On the task at the top of your briefing, or in a project's Now column, click **Let Claude handle it**.
-Say what done looks like and pick how much it can do alone: **Supervised**, **Balanced** (the default) or **Run to goal**.
+Pick how: **What do you think?** (the default: Claude looks and suggests a plan, changing nothing; then **Go ahead** or **Keep going until it's done**), **Keep going until…** (Claude works on its own until the finish line you write, then hands back), or **Do it**.
 Claude works in a separate copy of the project on its own git branch, so your own files stay as they are.
-Whatever the level, it never touches money or brokers, never opens files like `.env` that hold passwords, never changes anything outside the project, and asks you before anything leaves the computer (a push, a publish, an email). Each run stops at $5 or 30 minutes.
+Whatever the level, it never touches money or brokers, never opens files like `.env` that hold passwords, never changes anything outside the project, and asks you before anything leaves the computer (a push, a publish, an email). Each run stops at a spend and time cap: $2 and 10 minutes to suggest a plan, $5 and 30 minutes to do it, $20 and 2 hours to keep going until a goal.
 When it asks, a banner appears; click **Review**, then **Allow once** or **Say no**.
-The first run downloads Claude Code (about 100 MB) once. Runs use this computer's Claude Code sign-in; if that isn't set up, paste an API key under **Runs**.
+The first run downloads Claude Code (about 100 MB) once. Runs use this computer's Claude Code sign-in; if that isn't set up, paste an API key under **Claude's work**.
 The project needs a folder on this computer that is a git project; projects found in your Claude Code history have one.
 
 ## Always there

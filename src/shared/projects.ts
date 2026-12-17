@@ -1,4 +1,4 @@
-import { ALMOST_THERE_AT, COLD_AFTER_DAYS, buildPlan, type NeedsYouRow, type PlanItem } from './briefing'
+import { ALMOST_THERE_AT, COLD_AFTER_DAYS, buildPlan, plainActivity, type NeedsYouRow, type PlanItem } from './briefing'
 import type { Project, ProjectColor } from './model'
 import { parseLocal } from './model'
 
@@ -35,6 +35,10 @@ export interface ProjectDetail extends ProjectSummary {
   next: PlanItem[]
   needsYou: NeedsYouRow[]
   done: DoneRow[]
+  /** Claude's recommended next steps, if it has looked at this project. */
+  steps: { title: string; why: string; minutes?: number }[]
+  /** True when the project changed since Claude last looked. */
+  stepsStale: boolean
 }
 
 export function lastWorkedLabel(value: string | undefined, now: Date): string | null {
@@ -91,7 +95,7 @@ export function projectDetail(p: Project, now: Date): ProjectDetail {
   }
   const done: { at: number; row: DoneRow }[] = p.activity.map((a) => ({
     at: parseLocal(a.at).getTime(),
-    row: { when: fmt(a.at), text: a.text }
+    row: { when: fmt(a.at), text: plainActivity(p, a.text) }
   }))
   // Finished tasks that have no matching activity entry (for example, edited by hand).
   for (const c of p.commitments) {
@@ -107,7 +111,9 @@ export function projectDetail(p: Project, now: Date): ProjectDetail {
     nowItem: plan[0] ?? null,
     next: plan.slice(1),
     needsYou: p.needsYou.map((n) => ({ projectId: p.id, itemId: n.id, projectName: p.name, question: n.question })),
-    done: done.slice(0, 12).map((d) => d.row)
+    done: done.slice(0, 12).map((d) => d.row),
+    steps: p.brief?.steps ?? [],
+    stepsStale: !p.brief
   }
 }
 

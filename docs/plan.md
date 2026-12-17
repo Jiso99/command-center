@@ -16,9 +16,12 @@ This file is the short version for anyone working in the repository.
 
 | Tier | Runs without asking | Stops and asks |
 | --- | --- | --- |
+| Look only ("What do you think?") | Reading, searching | Nothing: every edit, command and web call is refused; it returns a plan |
 | Supervised | Reading, searching | Every edit, command and outside action |
 | Balanced | Reading, edits inside the project folder | Shell commands, anything outside the folder, network |
 | Run to goal | Everything not blocked by a hard rule | Hard-rule hits and the final review |
+
+The owner picks a mode, not a tier (sam, 2026-12-17): "What do you think?" = Look only, "Do it" = Balanced, "Keep going until…" = Run to goal with a finish line, then hand back.
 
 Hard rules apply in every tier and are enforced by hooks and deny rules before a tool call runs:
 

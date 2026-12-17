@@ -289,7 +289,7 @@ test('the window stays usable at a small size', async () => {
   await shot('briefing-small.png')
 })
 
-test('let Claude handle it: works on a branch, asks before commands and sending, and stops at hard rules', async () => {
+test('let Claude handle it: suggests a plan first, then works on a branch, asks before commands and sending, and stops at hard rules', async () => {
   await useSampleData()
   // Give the School project a real git folder on this computer.
   const repo = path.join(tmp, 'code', 'school-essays')
@@ -305,12 +305,18 @@ test('let Claude handle it: works on a branch, asks before commands and sending,
   await page.getByTestId('do-first').getByRole('button', { name: 'Let Claude handle it' }).click()
   const sheet = page.getByRole('dialog', { name: 'Let Claude handle it' })
   await expect(sheet.getByLabel('Goal')).toHaveValue('Finish the essay draft')
-  await sheet.getByLabel('Done when').fill('The draft has an ending')
-  await expect(sheet.getByRole('radio', { name: /Balanced/ })).toHaveAttribute('aria-checked', 'true')
+  // "What do you think?" is the first choice: Claude looks and suggests a plan, changing nothing.
+  await expect(sheet.getByRole('radio', { name: /What do you think/ })).toHaveAttribute('aria-checked', 'true')
   await shot('run-start.png', false)
-  await sheet.getByRole('button', { name: 'Start' }).click()
+  await sheet.getByRole('button', { name: 'Ask Claude' }).click()
 
   const panel = page.getByRole('dialog', { name: "Claude's run" })
+  const plan = panel.getByRole('group', { name: "Claude's plan" })
+  await expect(plan).toContainText('Done when: the draft has an ending', { timeout: 15_000 })
+  await expect(panel).toContainText('only looks and suggests a plan')
+  await shot('run-plan.png', false)
+  await plan.getByRole('button', { name: 'Go ahead' }).click()
+
   await expect(panel.getByRole('group', { name: 'Claude is asking' })).toContainText('Run: npm test', { timeout: 15_000 })
   await expect(panel.getByTestId('run-status')).toHaveText(/NEEDS YOUR OK/)
   await expect(panel).toContainText('is outside this project')
@@ -330,10 +336,51 @@ test('let Claude handle it: works on a branch, asks before commands and sending,
   expect(gitIn('branch', '--show-current')).toBe('main')
 
   await panel.getByRole('button', { name: 'Close' }).click()
-  await page.getByRole('button', { name: /^Runs/ }).click()
-  await expect(page.getByTestId('run-row')).toContainText('Finish the essay draft')
-  await expect(page.getByTestId('run-row')).toContainText('DONE')
+  await page.getByRole('button', { name: /^Claude's work/ }).click()
+  await expect(page.getByTestId('run-row')).toHaveCount(2)
+  await expect(page.getByTestId('run-row').first()).toContainText('Finish the essay draft')
+  await expect(page.getByTestId('run-row').first()).toContainText('Do it')
+  await expect(page.getByTestId('run-row').first()).toContainText('DONE')
+  await expect(page.getByTestId('run-row').last()).toContainText('What do you think?')
   await shot('runs.png')
+})
+
+test('Claude suggests next steps for a project, and the chat adds tasks and offers to work on things', async () => {
+  await useSampleData()
+  // A real (not sample) project, so Claude looks at it.
+  const file = path.join(tmp, 'data', 'projects', 'school', 'project.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), sample: false }, null, 2))
+  await page.getByRole('button', { name: /^Projects/ }).click()
+  await page.getByRole('button', { name: 'Open School' }).click()
+
+  const ideas = page.getByTestId('suggestions')
+  await expect(ideas).toContainText('Write down what "finished" means', { timeout: 15_000 })
+  await ideas.getByRole('button', { name: 'Add to plan' }).first().click()
+  await expect(ideas.getByRole('button', { name: 'Added' })).toHaveCount(1)
+  await expect(page.getByTestId('col-next')).toContainText('Write down what "finished" means')
+  // What got done reads in plain words.
+  await expect(page.getByTestId('col-done')).toContainText('In plain words: essay outline finished')
+  await shot('project-suggestions.png')
+
+  await page.getByLabel('Tell Claude about School').fill('add Email the teacher about the deadline')
+  await page.getByLabel('Tell Claude about School').press('Enter')
+  const chat = page.getByRole('dialog', { name: 'Talk to Claude' })
+  await expect(chat).toContainText('Added "Email the teacher about the deadline" to the plan.', { timeout: 15_000 })
+  await expect(chat).toContainText('✓ Added to School: Email the teacher about the deadline')
+
+  await chat.getByLabel('Message to Claude').fill('fix the intro paragraph')
+  await chat.getByLabel('Message to Claude').press('Enter')
+  const offer = chat.getByRole('group', { name: 'Claude offers to work on it' })
+  await expect(offer).toContainText('fix the intro paragraph', { timeout: 15_000 })
+  await shot('chat.png', false)
+  await offer.getByRole('button', { name: 'Not now' }).click()
+  await expect(offer).toContainText('Not now.')
+
+  // The conversation is kept in the data folder, and the task really is on the plan.
+  const saved = JSON.parse(readFileSync(path.join(tmp, 'data', 'chat.json'), 'utf8')) as { from: string }[]
+  expect(saved.map((m) => m.from)).toEqual(['you', 'claude', 'you', 'claude'])
+  await chat.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByTestId('col-next')).toContainText('Email the teacher about the deadline')
 })
 
 test('closing the window keeps it running in the tray, and opening it again brings it back', async () => {

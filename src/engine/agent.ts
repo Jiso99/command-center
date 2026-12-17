@@ -60,7 +60,7 @@ export function cleanEnv(apiKey?: string): Record<string, string> {
 
 const AUTH_ERRORS = new Set(['authentication_failed', 'oauth_org_not_allowed', 'account_on_hold', 'verification_required', 'billing_error'])
 export const SIGN_IN_NEEDED =
-  "Claude isn't signed in on this computer. Add an API key in Settings, or sign in to Claude Code on this computer once."
+  "Claude isn't signed in on this computer. Paste an API key under Claude's work, or sign in to Claude Code on this computer once."
 
 export const sdkAgent: Agent = async (opts) => {
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
@@ -151,6 +151,16 @@ export const fakeAgent: Agent = async (opts) => {
   try {
     opts.onStep('think', 'Looking at the project first.')
     await tryTool('Read', { file_path: path.join(opts.cwd, 'README.md') })
+    if (/what do you think\?/i.test(opts.prompt)) {
+      // "What do you think?": look, try one change (the rules must refuse it), then suggest a plan.
+      await tryTool('Write', { file_path: path.join(opts.cwd, 'PLAN.md'), content: 'x' }, () => fs.writeFile(path.join(opts.cwd, 'PLAN.md'), 'x'))
+      opts.onCost(0.08)
+      return {
+        ok: true,
+        summary: '1. Write the ending in a new section.\n2. Read it aloud once and fix what sounds off.\nDone when: the draft has an ending.',
+        costUsd: 0.08
+      }
+    }
     await tryTool('Read', { file_path: path.join(opts.cwd, '..', '..', 'secrets.txt') })
     opts.onStep('think', 'Writing the change.')
     const file = path.join(opts.cwd, 'CLAUDE-WAS-HERE.md')

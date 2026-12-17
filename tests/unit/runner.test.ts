@@ -45,7 +45,7 @@ function runner(): Runner {
 describe('a run', () => {
   it('works on its own branch, stops at the hard rules, waits for OKs, and commits its work', { timeout: 20_000 }, async () => {
     const r = runner()
-    const run = await r.start({ projectId: 'essay', goal: 'Mark the essay done', tier: 'balanced' }, {})
+    const run = await r.start({ projectId: 'essay', goal: 'Mark the essay done', mode: 'do' }, {})
     expect(run.branch).toMatch(/^claude\/mark-the-essay-done-/)
 
     // Balanced asks before running the tests.
@@ -83,20 +83,32 @@ describe('a run', () => {
 
   it('can be stopped while it waits', { timeout: 20_000 }, async () => {
     const r = runner()
-    const run = await r.start({ projectId: 'essay', goal: 'Anything', tier: 'supervised' }, {})
+    const run = await r.start({ projectId: 'essay', goal: 'Anything', mode: 'do' }, {})
     await waitFor(() => updates.at(-1)?.status === 'waiting')
     expect(r.stop(run.id)).toBe(true)
     await waitFor(() => updates.at(-1)?.status === 'stopped')
     expect(updates.at(-1)!.error).toBe('Stopped by you.')
-    // Nothing was written, so no empty branch is left behind.
-    expect(updates.at(-1)!.changedFiles).toBe(0)
+    // What it wrote before stopping is kept on its branch.
+    expect(updates.at(-1)!.changedFiles).toBe(1)
+    expect(gitIn(repo, 'branch', '--list', 'claude/*')).toContain(updates.at(-1)!.branch)
+  })
+
+  it('"What do you think?" changes nothing, suggests a plan, and leaves no branch behind', { timeout: 20_000 }, async () => {
+    const r = runner()
+    await r.start({ projectId: 'essay', goal: 'Finish the essay', mode: 'propose' }, {})
+    await waitFor(() => updates.at(-1)?.status === 'done')
+    const done = updates.at(-1)!
+    expect(done.tier).toBe('look')
+    expect(done.summary).toMatch(/Done when:/)
+    expect(done.steps.some((s) => s.kind === 'blocked' && /only looks/.test(s.text))).toBe(true)
+    expect(done.changedFiles).toBe(0)
     expect(gitIn(repo, 'branch', '--list', 'claude/*')).toBe('')
   })
 
   it('refuses a project without a git folder', async () => {
     const file = store.safePath('projects', 'essay', 'project.json')
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), folder: tmp }, null, 2))
-    await expect(runner().start({ projectId: 'essay', goal: 'x', tier: 'goal' }, {})).rejects.toThrow(/git/)
+    await expect(runner().start({ projectId: 'essay', goal: 'x', mode: 'goal' }, {})).rejects.toThrow(/git/)
     expect(readdirSync(tmp)).not.toContain('runs')
   })
 })

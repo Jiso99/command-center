@@ -8,6 +8,8 @@ import { z } from 'zod'
  *     projects/<project-id>/project.json      name, progress, status, needs-you items
  *     projects/<project-id>/commitments.json  things with a due date or owed to someone
  *     projects/<project-id>/activity.json     what got done, newest last
+ *     projects/<project-id>/brief.json        Claude's next steps and plain-language activity
+ *     chat.json                               the conversation with Claude
  *     ideas.json                              ideas captured on the fly (Idea Lab)
  */
 
@@ -74,11 +76,20 @@ export const ActivityEntry = z.object({
 export type ActivityEntry = z.infer<typeof ActivityEntry>
 export const ActivityFile = z.array(ActivityEntry)
 
+/** Claude's latest look at a project (see brain.ts): next steps and plain-language activity. */
+export const BriefFile = z.object({
+  at: z.string(),
+  basis: z.string(),
+  steps: z.array(z.object({ title: z.string().min(1), why: z.string(), minutes: z.number().optional() })),
+  plain: z.record(z.string(), z.string()).default({})
+})
+
 /** One project as loaded from its folder. */
 export interface Project extends ProjectFile {
   id: string
   commitments: Commitment[]
   activity: ActivityEntry[]
+  brief?: z.infer<typeof BriefFile>
 }
 
 /** A file that could not be read, shown to the user instead of crashing. */

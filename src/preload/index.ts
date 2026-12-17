@@ -46,6 +46,10 @@ const api: CommandCenterApi = {
   startRun: (run) => ipcRenderer.invoke('cc:run:start', run),
   answerRun: (runId, approvalId, allow) => request({ type: 'answerRun', runId, approvalId, allow }),
   stopRun: (runId) => request({ type: 'stopRun', runId }),
+  brief: (projectId, force) => ipcRenderer.invoke('cc:brief', projectId, force),
+  chat: () => request({ type: 'chat' }),
+  sendChat: (text, projectId) => ipcRenderer.invoke('cc:chat:send', text, projectId),
+  chatAction: (messageId, index, start) => ipcRenderer.invoke('cc:chat:action', messageId, index, start),
   onRun: (listener) => {
     const handler = (_e: unknown, run: Parameters<typeof listener>[0]) => listener(run)
     ipcRenderer.on('cc:run', handler)
