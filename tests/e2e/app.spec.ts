@@ -1,5 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs, { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -46,6 +47,8 @@ async function launch(): Promise<void> {
       COMMAND_CENTER_MODELS: MODELS,
       // Runs use a scripted stand-in for Claude that goes through the real safety rules.
       COMMAND_CENTER_AGENT: 'fake',
+      // Updates are checked against the stand-in GitHub, which has no release unless a test adds one.
+      COMMAND_CENTER_UPDATE_REPO: 'sam/command-center',
       ...(REAL_VOICE ? {} : { COMMAND_CENTER_STT: 'fake' }),
       // GitHub's Mac test machines record pure silence from any microphone, pretend
       // or not, so there the speech clip is played into the recorder directly.
@@ -310,4 +313,59 @@ test('closing the window keeps it running in the tray, and opening it again brin
   await app.evaluate(({ app }) => app.emit('second-instance'))
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([true])
   await expect(page.getByTestId('do-first')).toBeVisible()
+})
+
+test('a newer version is downloaded, checked and offered with one click', async () => {
+  // The file this computer would install: a Mac update is a zipped-up app, Windows gets an installer.
+  let payload: Buffer
+  let name: string
+  if (process.platform === 'darwin') {
+    const src = path.join(tmp, 'pkg')
+    mkdirSync(path.join(src, 'Command Center.app', 'Contents'), { recursive: true })
+    writeFileSync(path.join(src, 'Command Center.app', 'Contents', 'Info.plist'), '<plist/>')
+    execFileSync('tar', ['-czf', path.join(tmp, 'u.tar.gz'), 'Command Center.app'], { cwd: src })
+    payload = readFileSync(path.join(tmp, 'u.tar.gz'))
+    name = 'Command-Center-999.0.0-mac-arm64.tar.gz'
+  } else {
+    payload = Buffer.from('pretend installer')
+    name = 'Command-Center-999.0.0-win-x64.exe'
+  }
+  const kind = process.platform === 'darwin' ? 'mac-update' : process.platform === 'win32' ? 'win-installer' : 'linux-test'
+  const manifest = {
+    version: '999.0.0',
+    files: [{ name, sha512: createHash('sha512').update(payload).digest('base64'), size: payload.length, platform: process.platform, arch: process.arch, kind }]
+  }
+  github.setRelease({ tag: 'v999.0.0', assets: { 'manifest.json': Buffer.from(JSON.stringify(manifest)), [name]: payload } })
+  try {
+    await useSampleData()
+    await page.evaluate((t) => window.commandCenter.connectGithub(t), FAKE_TOKEN)
+    const status = await page.evaluate(() => window.commandCenter.checkForUpdate())
+    expect(status.message ?? '').toBe('')
+    expect(status.state).toBe('ready')
+    const banner = page.getByRole('region', { name: 'Update ready' })
+    await expect(banner).toContainText('Version 999.0.0 is downloaded and checked')
+    await expect(banner.getByRole('button', { name: 'Restart to update' })).toBeVisible()
+    const menu = await app.evaluate(() => (globalThis as Record<string, unknown>).__commandCenterTrayMenu as string[])
+    expect(menu[0]).toBe('Restart to update to 999.0.0')
+    await shot('update-ready.png', false)
+  } finally {
+    github.setRelease(undefined)
+  }
+})
+
+test('a download that does not match its fingerprint is thrown away', async () => {
+  const name = 'Command-Center-999.0.0-any.bin'
+  const kind = process.platform === 'darwin' ? 'mac-update' : process.platform === 'win32' ? 'win-installer' : 'linux-test'
+  const manifest = { version: '999.0.0', files: [{ name, sha512: 'not-the-right-hash', size: 4, platform: process.platform, arch: process.arch, kind }] }
+  github.setRelease({ tag: 'v999.0.0', assets: { 'manifest.json': Buffer.from(JSON.stringify(manifest)), [name]: Buffer.from('evil') } })
+  try {
+    await useSampleData()
+    await page.evaluate((t) => window.commandCenter.connectGithub(t), FAKE_TOKEN)
+    const status = await page.evaluate(() => window.commandCenter.checkForUpdate())
+    expect(status.state).toBe('error')
+    expect(status.message).toContain('fingerprint')
+    await expect(page.getByRole('region', { name: 'Update ready' })).toHaveCount(0)
+  } finally {
+    github.setRelease(undefined)
+  }
 })

@@ -13,6 +13,9 @@ export interface TrayActions {
   runLine: () => string | undefined
   startsWithComputer: () => boolean
   setStartsWithComputer: (on: boolean) => void
+  /** A version ready to install, if any. */
+  updateReady: () => string | undefined
+  installUpdate: () => void
 }
 
 let tray: Tray | undefined
@@ -50,6 +53,7 @@ export function refreshTray(): void {
 function menuTemplate(a: TrayActions): MenuItemConstructorOptions[] {
   const runs = a.runLine()
   return [
+    ...(a.updateReady() ? [{ label: `Restart to update to ${a.updateReady()}`, click: a.installUpdate }, { type: 'separator' as const }] : []),
     { label: 'Open Command Center', click: a.open },
     { label: 'Capture a thought…', click: a.capture },
     { type: 'separator' },

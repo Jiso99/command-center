@@ -136,6 +136,18 @@ export interface CommandCenterApi {
   setApiKey(key: string): Promise<ClaudeStatus>
   clearApiKey(): Promise<ClaudeStatus>
   onClaudeProgress(listener: (percent: number) => void): () => void
+  updateStatus(): Promise<UpdateStatus>
+  checkForUpdate(): Promise<UpdateStatus>
+  installUpdate(): Promise<void>
+  onUpdate(listener: (s: UpdateStatus) => void): () => void
+}
+
+export interface UpdateStatus {
+  state: 'idle' | 'no-token' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error'
+  current: string
+  latest?: string
+  percent?: number
+  message?: string
 }
 
 export interface ClaudeStatus {

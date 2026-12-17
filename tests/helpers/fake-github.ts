@@ -4,7 +4,16 @@ import type { AddressInfo } from 'node:net'
 /** A stand-in for api.github.com with two repositories, used by the tests. */
 export const FAKE_TOKEN = 'github_pat_TESTTOKEN0000000000000000'
 
-export async function startFakeGithub(now = new Date()): Promise<{ url: string; close: () => Promise<void>; hits: string[] }> {
+export interface FakeRelease {
+  tag: string
+  /** name -> contents */
+  assets: Record<string, Buffer>
+}
+
+export async function startFakeGithub(
+  now = new Date()
+): Promise<{ url: string; close: () => Promise<void>; hits: string[]; setRelease: (r: FakeRelease | undefined) => void }> {
+  let release: FakeRelease | undefined
   const hits: string[] = []
   const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString()
   const repos = [
@@ -22,6 +31,22 @@ export async function startFakeGithub(now = new Date()): Promise<{ url: string; 
     if (req.headers.authorization !== `Bearer ${FAKE_TOKEN}`) return send(401, { message: 'Bad credentials' })
     const url = new URL(req.url ?? '/', 'http://x')
     if (url.pathname === '/user') return send(200, { login: 'sam', name: 'Sam' })
+    if (/^\/repos\/[^/]+\/[^/]+\/releases\/latest$/.test(url.pathname)) {
+      if (!release) return send(404, { message: 'Not Found' })
+      const names = Object.keys(release.assets)
+      return send(200, {
+        tag_name: release.tag,
+        assets: names.map((name, i) => ({ name, url: `http://${req.headers.host}/assets/${i}`, size: release!.assets[name]!.length }))
+      })
+    }
+    const asset = url.pathname.match(/^\/assets\/(\d+)$/)
+    if (asset && release && req.headers.accept === 'application/octet-stream') {
+      const body = Object.values(release.assets)[Number(asset[1])]
+      if (body) {
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(body.length) })
+        return res.end(body)
+      }
+    }
     if (url.pathname === '/user/repos') return send(200, url.searchParams.get('page') === '1' ? repos : [])
     const m = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)\/commits$/)
     if (m) {
@@ -34,7 +59,7 @@ export async function startFakeGithub(now = new Date()): Promise<{ url: string; 
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   const { port } = server.address() as AddressInfo
-  return { url: `http://127.0.0.1:${port}`, hits, close: () => new Promise((r) => server.close(() => r())) }
+  return { url: `http://127.0.0.1:${port}`, hits, close: () => new Promise((r) => server.close(() => r())), setRelease: (r) => (release = r) }
 }
 
 /** Writes a fake Claude Code history folder under a fake home directory. */

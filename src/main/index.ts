@@ -8,6 +8,7 @@ import { ensureClaude, isInstalled } from './claude'
 import { handleApp, handleModels, registerSchemes } from './protocols'
 import { clearSecret, clearToken, loadSecret, loadToken, saveSecret, saveToken } from './secrets'
 import { createTray, openedAtLogin, refreshTray, setStartsWithComputer, startsWithComputer } from './tray'
+import { Updater } from './update'
 import { isActive, type RunRecord } from '../shared/runs'
 
 registerSchemes()
@@ -134,6 +135,22 @@ function runLine(): string | undefined {
 }
 
 let startHidden = false
+
+const updater = new Updater(loadToken, (s) => {
+  window?.webContents.send('cc:update', s)
+  refreshTray()
+})
+const installUpdate = () =>
+  updater.install(() => {
+    quitting = true
+    app.quit()
+  })
+ipcMain.handle('cc:update:status', () => updater.status)
+ipcMain.handle('cc:update:check', async () => {
+  await updater.check()
+  return updater.status
+})
+ipcMain.handle('cc:update:install', () => installUpdate())
 
 function createWindow(): void {
   window = new BrowserWindow({
@@ -303,6 +320,8 @@ app.whenReady().then(async () => {
     quit: () => app.quit(),
     runLine,
     startsWithComputer,
+    updateReady: () => (updater.status.state === 'ready' ? updater.status.latest : undefined),
+    installUpdate: () => void installUpdate().catch((err: Error) => window?.webContents.send('cc:update', { ...updater.status, state: 'error', message: err.message })),
     setStartsWithComputer: (on) => {
       setStartsWithComputer(on)
       void writeLocalState({ loginItemDecided: true })
@@ -310,6 +329,12 @@ app.whenReady().then(async () => {
     }
   })
   ;(globalThis as Record<string, unknown>).__commandCenterTray = tray
+  // Updates: only for an installed app (or a test pointing at a stand-in release).
+  if (app.isPackaged || process.env.COMMAND_CENTER_UPDATE_REPO) {
+    void updater.cleanUp()
+    setTimeout(() => void updater.check(), process.env.COMMAND_CENTER_UPDATE_REPO ? 500 : 10_000)
+    setInterval(() => void updater.check(), 6 * 3600_000)
+  }
   void ready.then(syncGithub)
   setInterval(() => void syncGithub(), 30 * 60_000)
   app.on('activate', showWindow)
