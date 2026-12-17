@@ -20,6 +20,8 @@ function watchDataFolder(dir: string): void {
   try {
     watcher = watch(dir, { recursive: true }, (_event, file) => {
       if (file && String(file).endsWith('.tmp')) return
+      // Runs report themselves as they go; their files need no refresh.
+      if (file && /[\\/]runs[\\/]/.test(String(file))) return
       clearTimeout(debounce)
       debounce = setTimeout(() => send({ type: 'changed' }), 150)
     })
@@ -35,7 +37,10 @@ port.on('message', async (event: { data: ToEngine }) => {
       dataDir: msg.dataDir,
       lastSeenAt: msg.lastSeenAt ? new Date(msg.lastSeenAt) : undefined,
       name: msg.name,
-      homeDir: msg.homeDir
+      homeDir: msg.homeDir,
+      workRoot: msg.workRoot,
+      agent: msg.agent,
+      onRun: (run) => send({ type: 'run', run })
     })
     await ensureDataFolder(service.store)
     watchDataFolder(service.store.dataDir)

@@ -3,37 +3,43 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
 /**
- * Keeps the GitHub token in the system keychain-backed store (Keychain on macOS,
- * DPAPI on Windows), in the app's own settings folder. Hard rule: it is never
- * written to the data folder and never sent to the interface.
+ * Keeps secrets (the GitHub token, the Claude API key) in the system's
+ * keychain-backed store (Keychain on macOS, DPAPI on Windows), in the app's own
+ * settings folder. Hard rule: they are never written to the data folder and
+ * never sent to the interface.
  */
-let memoryOnly: string | undefined
+type Name = 'github-token' | 'claude-api-key'
+const memoryOnly = new Map<Name, string>()
 
-function tokenPath(): string {
-  return path.join(app.getPath('userData'), 'github-token.bin')
+function secretPath(name: Name): string {
+  return path.join(app.getPath('userData'), `${name}.bin`)
 }
 
-export async function loadToken(): Promise<string | undefined> {
-  if (memoryOnly) return memoryOnly
+export async function loadSecret(name: Name): Promise<string | undefined> {
+  if (memoryOnly.has(name)) return memoryOnly.get(name)
   if (!safeStorage.isEncryptionAvailable()) return undefined
   try {
-    return safeStorage.decryptString(await fs.readFile(tokenPath()))
+    return safeStorage.decryptString(await fs.readFile(secretPath(name)))
   } catch {
     return undefined
   }
 }
 
-export async function saveToken(token: string): Promise<void> {
+export async function saveSecret(name: Name, value: string): Promise<void> {
   if (!safeStorage.isEncryptionAvailable()) {
     // No secure store (only on some Linux setups): keep it for this session only.
-    memoryOnly = token
+    memoryOnly.set(name, value)
     return
   }
-  await fs.mkdir(path.dirname(tokenPath()), { recursive: true })
-  await fs.writeFile(tokenPath(), safeStorage.encryptString(token))
+  await fs.mkdir(path.dirname(secretPath(name)), { recursive: true })
+  await fs.writeFile(secretPath(name), safeStorage.encryptString(value))
 }
 
-export async function clearToken(): Promise<void> {
-  memoryOnly = undefined
-  await fs.rm(tokenPath(), { force: true })
+export async function clearSecret(name: Name): Promise<void> {
+  memoryOnly.delete(name)
+  await fs.rm(secretPath(name), { force: true })
 }
+
+export const loadToken = () => loadSecret('github-token')
+export const saveToken = (token: string) => saveSecret('github-token', token)
+export const clearToken = () => clearSecret('github-token')

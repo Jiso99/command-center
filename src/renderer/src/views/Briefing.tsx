@@ -8,6 +8,7 @@ export interface BriefingActions {
   open: (projectId: string) => void
   hold: HoldHandlers
   setup: () => void
+  delegate: (i: PlanItem) => void
 }
 
 export function BriefingView({ b, act }: { b: Briefing; act: BriefingActions }) {
@@ -114,6 +115,9 @@ function Hero({ item, act }: { item: PlanItem | null; act: BriefingActions }) {
       <div className="actions">
         <button className="primary" onClick={() => act.done(item.projectId, item.commitmentId)}>
           Take it to 100%
+        </button>
+        <button className="ghost claude-btn" onClick={() => act.delegate(item)}>
+          Let Claude handle it
         </button>
         <button className="ghost" onClick={() => act.pushBack(item)}>
           Push to tomorrow

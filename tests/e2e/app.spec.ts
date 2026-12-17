@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import fs, { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -43,6 +44,8 @@ async function launch(): Promise<void> {
       COMMAND_CENTER_HOME: path.join(tmp, 'home'),
       COMMAND_CENTER_GITHUB_API: github.url,
       COMMAND_CENTER_MODELS: MODELS,
+      // Runs use a scripted stand-in for Claude that goes through the real safety rules.
+      COMMAND_CENTER_AGENT: 'fake',
       ...(REAL_VOICE ? {} : { COMMAND_CENTER_STT: 'fake' }),
       // GitHub's Mac test machines record pure silence from any microphone, pretend
       // or not, so there the speech clip is played into the recorder directly.
@@ -248,4 +251,51 @@ test('the window stays usable at a small size', async () => {
   await page.setViewportSize({ width: 900, height: 700 })
   await expect(page.getByTestId('do-first')).toBeVisible()
   await shot('briefing-small.png')
+})
+
+test('let Claude handle it: works on a branch, asks before commands and sending, and stops at hard rules', async () => {
+  await useSampleData()
+  // Give the School project a real git folder on this computer.
+  const repo = path.join(tmp, 'code', 'school-essays')
+  mkdirSync(repo, { recursive: true })
+  const gitIn = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, encoding: 'utf8' }).trim()
+  gitIn('init', '-q', '-b', 'main')
+  writeFileSync(path.join(repo, 'README.md'), '# Essays\n')
+  gitIn('add', '-A')
+  gitIn('commit', '-q', '-m', 'first')
+  const file = path.join(tmp, 'data', 'projects', 'school', 'project.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), folder: repo }, null, 2))
+
+  await page.getByTestId('do-first').getByRole('button', { name: 'Let Claude handle it' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Let Claude handle it' })
+  await expect(sheet.getByLabel('Goal')).toHaveValue('Finish the essay draft')
+  await sheet.getByLabel('Done when').fill('The draft has an ending')
+  await expect(sheet.getByRole('radio', { name: /Balanced/ })).toHaveAttribute('aria-checked', 'true')
+  await shot('run-start.png', false)
+  await sheet.getByRole('button', { name: 'Start' }).click()
+
+  const panel = page.getByRole('dialog', { name: "Claude's run" })
+  await expect(panel.getByRole('group', { name: 'Claude is asking' })).toContainText('Run: npm test', { timeout: 15_000 })
+  await expect(panel.getByTestId('run-status')).toHaveText(/NEEDS YOUR OK/)
+  await expect(panel).toContainText('is outside this project')
+  await expect(panel).toContainText('live trading')
+  await shot('run-asking.png', false)
+  await panel.getByRole('button', { name: 'Allow once' }).click()
+
+  await expect(panel.getByRole('group', { name: 'Claude is asking' })).toContainText('git push', { timeout: 15_000 })
+  await expect(panel).toContainText('Nothing leaves this computer without your OK')
+  await panel.getByRole('button', { name: 'Say no' }).click()
+
+  await expect(panel.getByTestId('run-status')).toHaveText('DONE', { timeout: 15_000 })
+  await expect(panel).toContainText('1 file changed')
+  await shot('run-done.png', false)
+  const branch = (await panel.locator('.run-result .mono').innerText()).trim()
+  expect(gitIn('show', `${branch}:CLAUDE-WAS-HERE.md`)).toContain('Finish the essay draft')
+  expect(gitIn('branch', '--show-current')).toBe('main')
+
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: /^Runs/ }).click()
+  await expect(page.getByTestId('run-row')).toContainText('Finish the essay draft')
+  await expect(page.getByTestId('run-row')).toContainText('DONE')
+  await shot('runs.png')
 })

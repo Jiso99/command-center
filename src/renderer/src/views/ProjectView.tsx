@@ -1,9 +1,22 @@
+import type { Delegation } from '../parts/Runs'
 import { useEffect, useState } from 'react'
 import type { PlanItem } from '../../../shared/briefing'
 import type { ProjectDetail } from '../../../shared/projects'
 import { api, Bar, COLORS } from '../parts/common'
 
-export function ProjectView({ id, version, back, onError }: { id: string; version: number; back: () => void; onError: (m: string) => void }) {
+export function ProjectView({
+  id,
+  version,
+  back,
+  onError,
+  delegate
+}: {
+  id: string
+  version: number
+  back: () => void
+  onError: (m: string) => void
+  delegate: (d: Delegation) => void
+}) {
   const [p, setP] = useState<ProjectDetail | null | undefined>(undefined)
   const [progress, setProgress] = useState(0)
   const [editingStep, setEditingStep] = useState(false)
@@ -99,6 +112,16 @@ export function ProjectView({ id, version, back, onError }: { id: string; versio
         <section className="card col" data-testid="col-now">
           <h2 className="label accent">NOW</h2>
           {p.nowItem ? <TaskRow item={p.nowItem} big onError={onError} /> : <span className="muted">No open tasks.</span>}
+          {(p.nowItem || p.nextStep) && (
+            <button
+              className="small-btn claude-btn self-start"
+              onClick={() =>
+                delegate({ projectId: p.id, projectName: p.name, commitmentId: p.nowItem?.commitmentId, goal: p.nowItem?.title ?? p.nextStep ?? '' })
+              }
+            >
+              Let Claude handle it
+            </button>
+          )}
           <div className="stack tight">
             <span className="label muted">NEXT STEP</span>
             {editingStep ? (
