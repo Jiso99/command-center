@@ -1,10 +1,12 @@
-import { app, BrowserWindow, ipcMain, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron'
+import { app, BrowserWindow, ipcMain, net, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import type { EngineRequest, FromEngine, GithubStatus, ToEngine } from '../shared/protocol'
+import type { ClaudeStatus, EngineRequest, FromEngine, GithubStatus, ToEngine } from '../shared/protocol'
+import type { StartRun } from '../shared/runs'
+import { ensureClaude, isInstalled } from './claude'
 import { handleApp, handleModels, registerSchemes } from './protocols'
-import { clearToken, loadToken, saveToken } from './secrets'
+import { clearSecret, clearToken, loadSecret, loadToken, saveSecret, saveToken } from './secrets'
 
 registerSchemes()
 
@@ -16,7 +18,7 @@ const GITHUB_TOKEN_PAGE =
 const FROM_WINDOW = new Set<EngineRequest['type']>([
   'briefing', 'markDone', 'pushBack', 'resolveNeed', 'projects', 'project', 'updateProject', 'createProject',
   'addCommitment', 'setProgress', 'capture', 'ideas', 'setIdeaStatus', 'promoteIdea', 'setupState', 'discover',
-  'import', 'archiveSamples', 'seedSample'
+  'import', 'archiveSamples', 'seedSample', 'runs', 'answerRun', 'stopRun'
 ])
 
 /**
@@ -61,6 +63,7 @@ function startEngine(lastSeenAt: string | undefined): Promise<void> {
     engine!.on('message', (msg: FromEngine) => {
       if (msg.type === 'ready') resolve()
       else if (msg.type === 'changed') window?.webContents.send('cc:changed')
+      else if (msg.type === 'run') window?.webContents.send('cc:run', msg.run)
       else if (msg.type === 'response') {
         const p = pending.get(msg.id)
         if (!p) return
@@ -74,7 +77,9 @@ function startEngine(lastSeenAt: string | undefined): Promise<void> {
       dataDir: dataDir(),
       lastSeenAt,
       name: process.env.COMMAND_CENTER_NAME ?? 'Sam',
-      homeDir: process.env.COMMAND_CENTER_HOME ?? os.homedir()
+      homeDir: process.env.COMMAND_CENTER_HOME ?? os.homedir(),
+      workRoot: path.join(app.getPath('userData'), 'runs'),
+      agent: FAKE_AGENT ? 'fake' : undefined
     }
     engine!.postMessage(init)
   })
@@ -171,6 +176,39 @@ async function syncGithub(): Promise<void> {
     console.error('[main] GitHub sync failed:', err)
   }
 }
+
+/** Tests only: runs use a scripted stand-in instead of Claude. */
+const FAKE_AGENT = process.env.COMMAND_CENTER_AGENT === 'fake'
+
+/** Where Claude Code is kept after its one-time download. */
+function claudeDir(): string {
+  return process.env.COMMAND_CENTER_CLAUDE_DIR ?? path.join(app.getPath('userData'), 'claude')
+}
+
+async function claudeStatus(): Promise<ClaudeStatus> {
+  return { installed: FAKE_AGENT || (await isInstalled(claudeDir())), hasApiKey: Boolean(await loadSecret('claude-api-key')), fake: FAKE_AGENT }
+}
+
+ipcMain.handle('cc:claude:status', () => claudeStatus())
+ipcMain.handle('cc:claude:setKey', async (_e, raw: string) => {
+  const key = String(raw ?? '').trim()
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw new Error('That does not look like a Claude API key. They start with sk-ant-.')
+  await saveSecret('claude-api-key', key)
+  return claudeStatus()
+})
+ipcMain.handle('cc:claude:clearKey', async () => {
+  await clearSecret('claude-api-key')
+  return claudeStatus()
+})
+// Starting a run: get Claude Code ready, then hand the engine the key. The interface never sees it.
+ipcMain.handle('cc:run:start', async (_e, run: StartRun) => {
+  let claudePath: string | undefined
+  if (!FAKE_AGENT) {
+    claudePath = process.env.COMMAND_CENTER_CLAUDE_PATH ??
+      (await ensureClaude(claudeDir(), (url, init) => net.fetch(String(url), init), (percent) => window?.webContents.send('cc:claude:progress', percent)))
+  }
+  return ask({ type: 'startRun', run, claudePath, apiKey: await loadSecret('claude-api-key') })
+})
 
 /** Where the speech model is kept after its one-time download. */
 function modelsDir(): string {

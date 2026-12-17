@@ -1,15 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Briefing } from '../../shared/briefing'
+import type { RunRecord } from '../../shared/runs'
+import { isActive } from '../../shared/runs'
 import { Capture } from './parts/Capture'
+import { RunPanel, RunSheet, type Delegation } from './parts/Runs'
 import { api, Levels, Orb, type HoldHandlers } from './parts/common'
 import { useVoice, type Voice } from './voice/useVoice'
 import { BriefingView } from './views/Briefing'
 import { IdeasView } from './views/Ideas'
 import { ProjectsView } from './views/Projects'
 import { ProjectView } from './views/ProjectView'
+import { RunsView } from './views/RunsView'
 import { SetupView } from './views/Setup'
 
-type View = { name: 'briefing' } | { name: 'projects' } | { name: 'project'; id: string } | { name: 'ideas' } | { name: 'setup'; firstRun: boolean }
+type View =
+  | { name: 'briefing' }
+  | { name: 'projects' }
+  | { name: 'project'; id: string }
+  | { name: 'ideas' }
+  | { name: 'runs' }
+  | { name: 'setup'; firstRun: boolean }
 
 /** True when the person is typing somewhere, so Space should type a space. */
 function typing(): boolean {
@@ -28,6 +38,9 @@ export function App() {
   const [captureText, setCaptureText] = useState('')
   const [toast, setToast] = useState<string | null>(null)
   const voice = useVoice()
+  const [runs, setRuns] = useState<RunRecord[]>([])
+  const [delegating, setDelegating] = useState<Delegation | null>(null)
+  const [watching, setWatching] = useState<string | null>(null)
   const [listening, setListening] = useState(false)
   const holdTimer = useRef<number | null>(null)
   const holding = useRef(false)
@@ -96,10 +109,19 @@ export function App() {
       .then((s) => setView(s.projectCount === 0 ? { name: 'setup', firstRun: true } : { name: 'briefing' }))
     void refresh()
     const off = api().onChanged(() => void refresh())
+    void api()
+      .runs()
+      .then(setRuns)
+      .catch(() => undefined)
+    const offRun = api().onRun((run) => {
+      setRuns((list) => [run, ...list.filter((r) => r.id !== run.id)].sort((a, b) => b.startedAt.localeCompare(a.startedAt)))
+      if (!isActive(run)) void refresh()
+    })
     // Keep the clock and due labels current.
     const timer = setInterval(() => void refresh(), 60_000)
     return () => {
       off()
+      offRun()
       clearInterval(timer)
     }
   }, [refresh])
@@ -107,7 +129,7 @@ export function App() {
   // Space anywhere (when not typing): tap to type, hold to talk.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || typing() || capturing) return
+      if (e.code !== 'Space' || typing() || capturing || delegating || watching) return
       e.preventDefault()
       if (!e.repeat) pressStart()
     }
@@ -122,7 +144,7 @@ export function App() {
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [capturing, pressStart, pressEnd])
+  }, [capturing, delegating, watching, pressStart, pressEnd])
 
   useEffect(() => {
     if (!toast) return
@@ -145,7 +167,7 @@ export function App() {
     go({ name: 'briefing' })
   }
 
-  const tab = (name: 'briefing' | 'projects' | 'ideas', label: string, count?: number) => {
+  const tab = (name: 'briefing' | 'projects' | 'ideas' | 'runs', label: string, count?: number) => {
     const on = view?.name === name || (name === 'projects' && view?.name === 'project')
     return (
       <button className={`tab${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => go({ name } as View)}>
@@ -169,6 +191,7 @@ export function App() {
               {tab('briefing', 'Briefing')}
               {tab('projects', 'Projects', briefing.needsYou.length)}
               {tab('ideas', 'Idea Lab')}
+              {tab('runs', 'Runs', runs.filter(isActive).length)}
             </div>
             <div className="inline">
               <button className={`talk${voice.status === 'listening' ? ' on' : ''}`} aria-label="Hold to talk, or click to type" {...hold}>
@@ -190,6 +213,19 @@ export function App() {
             </div>
           )}
 
+          {runs
+            .filter((r) => r.status === 'waiting' && r.id !== watching)
+            .map((r) => (
+              <div key={r.id} className="banner ask" role="alert">
+                <span>
+                  <span className="label amber">CLAUDE IS ASKING</span> {r.approval?.summary ?? r.goal}
+                </span>
+                <button className="small-btn amber-fill" onClick={() => setWatching(r.id)}>
+                  Review
+                </button>
+              </div>
+            ))}
+
           {view.name === 'briefing' && (
             <BriefingView
               b={briefing}
@@ -199,17 +235,31 @@ export function App() {
                 resolve: (r) => guard(() => api().resolveNeed(r.projectId, r.itemId)),
                 open: (id) => go({ name: 'project', id }),
                 hold,
-                setup: () => go({ name: 'setup', firstRun: false })
+                setup: () => go({ name: 'setup', firstRun: false }),
+                delegate: (i) => setDelegating({ projectId: i.projectId, projectName: i.projectName, commitmentId: i.commitmentId, goal: i.title })
               }}
             />
           )}
           {view.name === 'projects' && <ProjectsView version={version} open={(id) => go({ name: 'project', id })} setup={() => go({ name: 'setup', firstRun: false })} />}
-          {view.name === 'project' && <ProjectView id={view.id} version={version} back={() => go({ name: 'projects' })} onError={setError} />}
+          {view.name === 'project' && <ProjectView id={view.id} version={version} back={() => go({ name: 'projects' })} onError={setError} delegate={setDelegating} />}
+          {view.name === 'runs' && <RunsView runs={runs} open={setWatching} />}
           {view.name === 'ideas' && <IdeasView version={version} capture={() => openCapture('')} onError={setError} />}
           {view.name === 'setup' && <SetupView firstRun={view.firstRun} done={finishSetup} />}
         </main>
       )}
       {listening && <Listening voice={voice} />}
+      {delegating && (
+        <RunSheet
+          task={delegating}
+          close={() => setDelegating(null)}
+          started={(run) => {
+            setDelegating(null)
+            setRuns((list) => (list.some((r) => r.id === run.id) ? list : [run, ...list]))
+            setWatching(run.id)
+          }}
+        />
+      )}
+      {watching && runs.find((r) => r.id === watching) && <RunPanel run={runs.find((r) => r.id === watching)!} close={() => setWatching(null)} />}
       {capturing && <Capture initialText={captureText} voice={voice} close={() => setCapturing(false)} saved={setToast} />}
       {toast && (
         <div className="toast" role="status">

@@ -231,3 +231,39 @@ select.field { padding-right: 8px; }
 .talk-levels .levels span { width: 8px; height: 48px; border-radius: 4px; }
 @keyframes breathe-core { from { transform: scale(0.94); } to { transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .orb.live .core { animation: none; } }
+
+/* ---- Runs ---- */
+.claude-btn { border-color: rgba(94, 230, 255, 0.45); color: var(--accent); }
+.claude-btn:hover { box-shadow: 0 0 18px rgba(94, 230, 255, 0.2); }
+.run-sheet, .run-panel { width: min(720px, calc(100vw - 48px)); }
+.overlay:has(.run-panel) { padding-top: 8vh; }
+.small { font-size: 13px; }
+.tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tier { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(6, 8, 12, 0.5); font-size: 13px; line-height: 1.4; }
+.tier-name { font-weight: 700; font-size: 15px; }
+.tier.on { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(94, 230, 255, 0.4), 0 0 22px rgba(94, 230, 255, 0.15); }
+.run-goal { font-size: 24px; font-weight: 700; margin: 0; line-height: 1.25; }
+.run-steps { list-style: none; margin: 0; padding: 4px 0 4px 2px; display: flex; flex-direction: column; gap: 2px; max-height: 42vh; overflow: auto; position: relative; }
+.run-steps::before { content: ''; position: absolute; left: 11px; top: 12px; bottom: 12px; width: 1px; background: linear-gradient(var(--accent), rgba(94, 230, 255, 0.05)); opacity: 0.5; }
+.step { display: flex; gap: 12px; align-items: flex-start; padding: 6px 0; font-size: 14px; line-height: 1.45; animation: step-in 0.25s ease-out; }
+.step .mark { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--card-solid); border: 1px solid var(--line); font-size: 11px; position: relative; z-index: 1; color: var(--muted); }
+.step.tool .mark, .step.allowed .mark { color: var(--green); border-color: rgba(110, 231, 168, 0.45); }
+.step.think .mark { color: var(--accent); border-color: rgba(94, 230, 255, 0.45); }
+.step.think { color: var(--soft); font-style: italic; }
+.step.asked .mark, .step.denied .mark { color: var(--amber); border-color: rgba(255, 182, 92, 0.5); }
+.step.blocked .mark { color: #ff7a7a; border-color: rgba(255, 122, 122, 0.5); }
+.step.blocked { color: #ffb0b0; }
+.step.result .mark { color: var(--text); border-color: var(--text); }
+.step.pending .mark { border-color: rgba(94, 230, 255, 0.6); box-shadow: 0 0 12px rgba(94, 230, 255, 0.35); }
+.spinner { width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(94, 230, 255, 0.25); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+.approval { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 14px; border: 1px solid rgba(255, 182, 92, 0.55); background: rgba(255, 182, 92, 0.06); box-shadow: 0 0 26px rgba(255, 182, 92, 0.12); }
+.run-result { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 14px; background: rgba(6, 8, 12, 0.5); }
+.run-result p { margin: 0; line-height: 1.5; white-space: pre-wrap; }
+.live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; animation: breathe-core 0.9s ease-in-out infinite alternate; }
+.run-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; background: none; border: 1px solid transparent; width: 100%; }
+.run-row:hover { background: rgba(26, 33, 44, 0.6); border-color: var(--line); }
+.row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner.ask { border: 1px solid rgba(255, 182, 92, 0.55); background: rgba(255, 182, 92, 0.06); }
+@keyframes step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .step, .spinner, .live-dot { animation: none; } }
+@media (max-width: 760px) { .tiers { grid-template-columns: 1fr; } }

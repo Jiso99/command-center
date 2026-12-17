@@ -35,6 +35,16 @@ A quick tap of Space opens the box for typing instead.
 The first time, the app downloads its speech model (about 80 MB) once. After that, voice works offline and nothing you say leaves the computer.
 On a Mac, the first time you talk, macOS asks to allow the microphone. Click **Allow**.
 
+## Letting Claude work
+
+On the task at the top of your briefing, or in a project's Now column, click **Let Claude handle it**.
+Say what done looks like and pick how much it can do alone: **Supervised**, **Balanced** (the default) or **Run to goal**.
+Claude works in a separate copy of the project on its own git branch, so your own files stay as they are.
+Whatever the level, it never touches money or brokers, never opens files like `.env` that hold passwords, never changes anything outside the project, and asks you before anything leaves the computer (a push, a publish, an email). Each run stops at $5 or 30 minutes.
+When it asks, a banner appears; click **Review**, then **Allow once** or **Say no**.
+The first run downloads Claude Code (about 100 MB) once. Runs use this computer's Claude Code sign-in; if that isn't set up, paste an API key under **Runs**.
+The project needs a folder on this computer that is a git project; projects found in your Claude Code history have one.
+
 ## Your data
 
 The app keeps everything in a folder called **Command Center** inside your **Documents** folder, as plain files.

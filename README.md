@@ -4,7 +4,7 @@ A desktop app for Mac and Windows that keeps every project, commitment and Claud
 
 **The goal:** help everyone who is a "90%er" reach 100% on whatever they are working on. Every feature is judged by whether it gets things past the finish line.
 
-Status: third build. Hold Space to talk (speech is turned into text on the computer itself). Setup finds your projects on GitHub and in Claude Code history; the briefing, project cards and Idea Lab work with real files on Mac and Windows. See [how to install it](docs/install.md).
+Status: fourth build. "Let Claude handle it" hands a task to Claude, which works on its own git branch inside hard rules enforced in code. Hold Space to talk (speech is turned into text on the computer itself). Setup finds your projects on GitHub and in Claude Code history; the briefing, project cards and Idea Lab work with real files on Mac and Windows. See [how to install it](docs/install.md).
 
 ![Morning briefing](docs/screenshots/briefing.png)
 
@@ -36,6 +36,9 @@ npm run package    # build installers into dist/
 - `src/renderer/src/voice` records the microphone and runs Whisper speech-to-text in a background worker.
 - `src/main/protocols.ts` serves the interface (`app://`) and the speech model (`ccmodel://`, downloaded once, kept on disk).
 - `src/engine/discover.ts` finds projects on GitHub and in Claude Code history for setup.
+- `src/engine/rules.ts` is the hard rules and autonomy tiers; every tool call in a run is judged there first.
+- `src/engine/runner.ts` runs Claude (Agent SDK, `agent.ts`) on a task in a git worktree on its own branch, with spend and time caps.
+- `src/main/claude.ts` downloads the matching Claude Code program once, checked against its published SHA-512.
 
 ## Documents
 

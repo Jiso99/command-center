@@ -1,8 +1,12 @@
+import path from 'node:path'
 import { buildBriefing } from '../shared/briefing'
 import { formatLocal } from '../shared/model'
 import { listProjects, projectDetail } from '../shared/projects'
 import type { DiscoverResult, EngineRequest, IdeaRow, SetupState } from '../shared/protocol'
 import { claudeCodeProjects, githubRepos, githubUser, mergeCandidates, recentCommits } from './discover'
+import type { RunRecord } from '../shared/runs'
+import { fakeAgent, sdkAgent } from './agent'
+import { Runner } from './runner'
 import { seedSamples } from './seed'
 import { Store } from './store'
 
@@ -15,13 +19,30 @@ export class EngineService {
   private readonly name?: string
   private readonly homeDir?: string
   private readonly clock: () => Date
+  readonly runner: Runner
 
-  constructor(opts: { dataDir: string; lastSeenAt?: Date; name?: string; homeDir?: string; clock?: () => Date }) {
+  constructor(opts: {
+    dataDir: string
+    lastSeenAt?: Date
+    name?: string
+    homeDir?: string
+    clock?: () => Date
+    workRoot?: string
+    agent?: 'fake'
+    onRun?: (run: RunRecord) => void
+  }) {
     this.store = new Store(opts.dataDir)
     this.lastSeenAt = opts.lastSeenAt
     this.name = opts.name
     this.homeDir = opts.homeDir
     this.clock = opts.clock ?? (() => new Date())
+    this.runner = new Runner({
+      store: this.store,
+      workRoot: opts.workRoot ?? path.join(opts.dataDir, '..', 'Command Center runs'),
+      agent: opts.agent === 'fake' ? fakeAgent : sdkAgent,
+      onUpdate: (run) => opts.onRun?.(run),
+      clock: this.clock
+    })
   }
 
   async handle(request: EngineRequest): Promise<unknown> {
@@ -56,6 +77,14 @@ export class EngineService {
         return this.ideas()
       case 'setIdeaStatus':
         return s.setIdeaStatus(request.ideaId, request.status)
+      case 'runs':
+        return this.runner.list(request.projectId)
+      case 'startRun':
+        return this.runner.start(request.run, { claudePath: request.claudePath, apiKey: request.apiKey })
+      case 'answerRun':
+        return this.runner.answer(request.runId, request.approvalId, request.allow)
+      case 'stopRun':
+        return this.runner.stop(request.runId)
       case 'promoteIdea':
         return s.promoteIdea(request.ideaId, request.projectId, now)
       case 'setupState':

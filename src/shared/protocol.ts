@@ -1,6 +1,7 @@
 import type { Briefing } from './briefing'
 import type { Idea, ProjectColor } from './model'
 import type { ProjectDetail, ProjectSummary } from './projects'
+import type { RunRecord, StartRun } from './runs'
 
 /** A project found during setup (GitHub repository and/or Claude Code folder). */
 export interface Candidate {
@@ -55,6 +56,10 @@ export type EngineRequest =
   | { type: 'seedSample' }
   | { type: 'syncGithub'; token?: string }
   | { type: 'githubUser'; token: string }
+  | { type: 'runs'; projectId?: string }
+  | { type: 'startRun'; run: StartRun; claudePath?: string; apiKey?: string }
+  | { type: 'answerRun'; runId: string; approvalId: string; allow: boolean }
+  | { type: 'stopRun'; runId: string }
 
 export interface SetupState {
   isSample: boolean
@@ -68,6 +73,10 @@ export interface EngineInit {
   lastSeenAt?: string
   name?: string
   homeDir: string
+  /** Where run folders go on this computer. */
+  workRoot: string
+  /** 'fake' runs a scripted stand-in instead of Claude (tests only). */
+  agent?: 'fake'
 }
 
 /** Messages from the main process to the engine. */
@@ -79,6 +88,7 @@ export type FromEngine =
   | { type: 'response'; id: number; ok: true; result: unknown }
   | { type: 'response'; id: number; ok: false; error: string }
   | { type: 'changed' }
+  | { type: 'run'; run: RunRecord }
 
 export interface GithubStatus {
   connected: boolean
@@ -115,4 +125,22 @@ export interface CommandCenterApi {
   testMic(): Promise<Uint8Array | null>
   askMic(): Promise<boolean>
   onChanged(listener: () => void): () => void
+  runs(projectId?: string): Promise<RunRecord[]>
+  startRun(run: StartRun): Promise<RunRecord>
+  answerRun(runId: string, approvalId: string, allow: boolean): Promise<boolean>
+  stopRun(runId: string): Promise<boolean>
+  onRun(listener: (run: RunRecord) => void): () => void
+  claudeStatus(): Promise<ClaudeStatus>
+  setApiKey(key: string): Promise<ClaudeStatus>
+  clearApiKey(): Promise<ClaudeStatus>
+  onClaudeProgress(listener: (percent: number) => void): () => void
+}
+
+export interface ClaudeStatus {
+  /** Claude Code is downloaded and ready on this computer. */
+  installed: boolean
+  /** An API key is saved (otherwise this computer's Claude sign-in is used). */
+  hasApiKey: boolean
+  /** Runs use a scripted stand-in (tests only). */
+  fake: boolean
 }

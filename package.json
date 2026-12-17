@@ -1,7 +1,7 @@
 {
   "name": "command-center",
   "productName": "Command Center",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Gets 90%ers to 100%: every project, commitment and Claude run in one place.",
   "private": true,
   "main": "out/main/index.js",
@@ -17,6 +17,7 @@
     "package:win": "npm run build && electron-builder --win --publish never"
   },
   "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.351",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/manrope": "^5.3.2",
     "@huggingface/transformers": "^4.3.2",

@@ -109,7 +109,7 @@ export class Store {
   async writeJson(rel: string, value: unknown): Promise<void> {
     const file = this.safePath(rel)
     await fs.mkdir(path.dirname(file), { recursive: true })
-    const tmp = `${file}.${process.pid}.tmp`
+    const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`
     await fs.writeFile(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8')
     try {
       await fs.rename(tmp, file)
@@ -333,6 +333,12 @@ export class Store {
     idea.projectId = projectId
     await this.writeJson('ideas.json', list)
     return true
+  }
+
+  /** Adds a line to a project's activity (shown in "while you were away"). */
+  async noteActivity(projectId: string, text: string, now: Date): Promise<void> {
+    await this.logActivity(projectId, text, now)
+    await this.touchProject(projectId, now)
   }
 
   private async logActivity(projectId: string, text: string, now: Date): Promise<void> {

@@ -36,6 +36,23 @@ const api: CommandCenterApi = {
     const handler = () => listener()
     ipcRenderer.on('cc:changed', handler)
     return () => ipcRenderer.removeListener('cc:changed', handler)
+  },
+  runs: (projectId) => request({ type: 'runs', projectId }),
+  startRun: (run) => ipcRenderer.invoke('cc:run:start', run),
+  answerRun: (runId, approvalId, allow) => request({ type: 'answerRun', runId, approvalId, allow }),
+  stopRun: (runId) => request({ type: 'stopRun', runId }),
+  onRun: (listener) => {
+    const handler = (_e: unknown, run: Parameters<typeof listener>[0]) => listener(run)
+    ipcRenderer.on('cc:run', handler)
+    return () => ipcRenderer.removeListener('cc:run', handler)
+  },
+  claudeStatus: () => ipcRenderer.invoke('cc:claude:status'),
+  setApiKey: (key) => ipcRenderer.invoke('cc:claude:setKey', key),
+  clearApiKey: () => ipcRenderer.invoke('cc:claude:clearKey'),
+  onClaudeProgress: (listener) => {
+    const handler = (_e: unknown, percent: number) => listener(percent)
+    ipcRenderer.on('cc:claude:progress', handler)
+    return () => ipcRenderer.removeListener('cc:claude:progress', handler)
   }
 }
 
