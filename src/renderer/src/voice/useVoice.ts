@@ -26,6 +26,7 @@ const SILENCE = 0.01
 /** One speech worker for the whole app. */
 let worker: Worker | null = null
 let nextId = 1
+let loadAsked = false
 const waiting = new Map<number, { resolve: (t: string) => void; reject: (e: Error) => void }>()
 const listeners = new Set<(m: FromWorker) => void>()
 
@@ -91,14 +92,19 @@ export function useVoice(): Voice {
         if (m.type === 'error' && m.id === undefined) setError(`Voice could not get ready: ${m.message}`)
       }
       listeners.add(onMsg)
-      // Get the speech model ready in the background, once, after the window has settled.
-      setTimeout(() => getWorker().postMessage({ type: 'load' }), 3000)
+      // The speech model is loaded the first time someone talks (see start), so
+      // the app starts fast and costs nothing for people who never use voice.
       return () => listeners.delete(onMsg)
     })
   }, [])
 
   const start = useCallback(async () => {
     if (recorder.current) return
+    // Start getting the speech model ready while they talk (only does work once).
+    if (!fake && !loadAsked) {
+      loadAsked = true
+      getWorker().postMessage({ type: 'load' })
+    }
     setError(null)
     lastError.current = null
     try {
@@ -118,7 +124,7 @@ export function useVoice(): Voice {
       const message = (err as Error).message
       fail(/denied|NotAllowed/i.test(message) ? 'The microphone is turned off for Command Center. Turn it on in your system privacy settings.' : message)
     }
-  }, [])
+  }, [fake])
 
   const stop = useCallback(async () => {
     const r = recorder.current

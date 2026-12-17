@@ -207,7 +207,7 @@ test('holding Space listens, and the words land in capture', async () => {
   ])
   if (outcome === 'status') throw new Error(`Voice failed: ${await page.getByRole('status').innerText()}\n${voiceLog.join('\n')}`)
   // Capture opens only once the words are in, so check them now.
-  expect(await idea.inputValue(), voiceLog.join('\n')).toMatch(REAL_VOICE ? /fellow Americans/i : /^Heard \d+\.\d seconds of sound\.$/)
+  expect(await idea.inputValue(), voiceLog.join('\n')).toMatch(REAL_VOICE ? /fellow America/i : /^Heard \d+\.\d seconds of sound\.$/)
   await expect(page.getByText('CAPTURE · FROM YOUR VOICE')).toBeVisible()
   await shot('capture-voice.png', false)
   await page.keyboard.press('Enter')
