@@ -61,7 +61,7 @@ First run scans, then asks only for confirmation:
 - A short voice check: "is this everything, and what matters most?" (MVP)
 - Recently changed folders, with permission (later)
 - School deadlines from a Brightspace link, and tasks with due dates from email (later)
-- A Claude data export, for past chats and projects (later)
+- claude.ai Projects, from Claude's data export (the owner downloads it once; built in build 8). Home, Downloads, Desktop and Documents are never offered as projects.
 
 The app keeps watching for new repositories and folders. For sites that need a login, the owner signs in themselves in a built-in browser window; the app never sees or stores the password.
 
@@ -79,6 +79,7 @@ Command Center is the finishing layer beside Duet. It does not rebuild inbox tri
 5. Runs, tiers and hard rules
 6. Tray, startup and in-app updates
 7. Self-hosting: the app works on this repository
+8. After first use: chat with Claude, suggested next steps, plain Done list, simpler runs (build 7); Claude Projects import and a Settings page (build 8); calendar and important Gmail (build 9)
 
 Later: Brightspace and email deadlines, schedules, Idea Lab, focus settings, themes, more connections (Slack, Outlook), the Duet connector.
 

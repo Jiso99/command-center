@@ -13,6 +13,7 @@ import { IdeasView } from './views/Ideas'
 import { ProjectsView } from './views/Projects'
 import { ProjectView } from './views/ProjectView'
 import { RunsView } from './views/RunsView'
+import { SettingsView } from './views/Settings'
 import { SetupView } from './views/Setup'
 
 type View =
@@ -22,6 +23,7 @@ type View =
   | { name: 'ideas' }
   | { name: 'runs' }
   | { name: 'setup'; firstRun: boolean }
+  | { name: 'settings' }
 
 /** True when the person is typing somewhere, so Space should type a space. */
 function typing(): boolean {
@@ -221,8 +223,12 @@ export function App() {
               <button className="small-btn claude-btn" onClick={() => setChat({ projectId: view.name === 'project' ? view.id : undefined })}>
                 Ask Claude
               </button>
-              <button className="small-btn" onClick={() => void api().openDataFolder()} title="Open the data folder">
-                Data folder
+              <button
+                className={`small-btn${view.name === 'settings' ? ' on' : ''}`}
+                aria-current={view.name === 'settings' ? 'page' : undefined}
+                onClick={() => go({ name: 'settings' })}
+              >
+                Settings
               </button>
             </div>
           </nav>
@@ -279,6 +285,9 @@ export function App() {
           {view.name === 'project' && <ProjectView id={view.id} version={version} back={() => go({ name: 'projects' })} onError={setError} delegate={setDelegating} ask={setChat} />}
           {view.name === 'runs' && <RunsView runs={runs} open={setWatching} />}
           {view.name === 'ideas' && <IdeasView version={version} capture={() => openCapture('')} onError={setError} />}
+          {view.name === 'settings' && (
+            <SettingsView version={version} setup={() => go({ name: 'setup', firstRun: false })} open={(id) => go({ name: 'project', id })} onError={setError} />
+          )}
           {view.name === 'setup' && <SetupView firstRun={view.firstRun} done={finishSetup} />}
         </main>
       )}

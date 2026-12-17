@@ -57,7 +57,7 @@ function RunRow({ r, open }: { r: RunRecord; open: (runId: string) => void }) {
 }
 
 /** How runs sign in to Claude: this computer's Claude sign-in, or an API key. */
-function SignIn() {
+export function SignIn() {
   const [status, setStatus] = useState<ClaudeStatus | null>(null)
   const [key, setKey] = useState('')
   const [error, setError] = useState<string | null>(null)

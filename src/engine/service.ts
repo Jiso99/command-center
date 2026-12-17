@@ -3,6 +3,8 @@ import { buildBriefing } from '../shared/briefing'
 import { formatLocal } from '../shared/model'
 import { listProjects, projectDetail } from '../shared/projects'
 import type { DiscoverResult, EngineRequest, IdeaRow, SetupState } from '../shared/protocol'
+import { sameName } from '../shared/candidates'
+import { readClaudeExport } from './claudeExport'
 import { claudeCodeProjects, githubRepos, githubUser, mergeCandidates, recentCommits } from './discover'
 import type { RunRecord } from '../shared/runs'
 import { fakeAgent, sdkAgent } from './agent'
@@ -103,6 +105,10 @@ export class EngineService {
         return this.setupState()
       case 'discover':
         return this.discover(request.token)
+      case 'claudeExport':
+        return this.fromClaudeExport(request.path)
+      case 'removeProject':
+        return this.store.removeProject(request.projectId)
       case 'import':
         return this.importProjects(request.token, request.picks, request.archiveSamples)
       case 'seedSample':
@@ -149,10 +155,47 @@ export class EngineService {
     return result
   }
 
+  /** Lists the Claude Projects in Claude's data export, and refreshes ones already in the app. */
+  async fromClaudeExport(source: string): Promise<DiscoverResult> {
+    const found = await readClaudeExport(source)
+    const snap = await this.store.load()
+    const byLink = new Map(snap.projects.filter((p) => p.claudeProject).map((p) => [p.claudeProject!, p]))
+    const byName = new Map(snap.projects.filter((p) => !p.sample).map((p) => [sameName(p.name), p]))
+    const cutoff = this.clock().getTime() - 90 * DAY
+    const result: DiscoverResult = { candidates: [], refreshed: 0 }
+    for (const c of found) {
+      const linked = byLink.get(c.uuid)
+      if (linked) {
+        await this.store.linkClaudeProject(linked.id, c.uuid, c.about, formatLocal(new Date(c.lastActive)))
+        result.refreshed!++
+        continue
+      }
+      const match = byName.get(sameName(c.name))
+      result.candidates.push({
+        key: `cp:${c.uuid}`,
+        name: c.name,
+        claudeProject: c.uuid,
+        about: c.about || undefined,
+        description: c.about.split('\n')[0]?.replace(/^About: /, '') || undefined,
+        lastActive: c.lastActive,
+        sources: ['claude-project'],
+        suggested: new Date(c.lastActive).getTime() >= cutoff,
+        existingId: match?.id,
+        existingName: match?.name
+      })
+    }
+    return result
+  }
+
   async importProjects(token: string | undefined, picks: DiscoverResult['candidates'], archiveSamples: boolean): Promise<number> {
     if (archiveSamples) await this.store.archiveSamples()
     let made = 0
     for (const c of picks) {
+      if (c.claudeProject && c.existingId) {
+        await this.store.linkClaudeProject(c.existingId, c.claudeProject, c.about ?? '', formatLocal(new Date(c.lastActive)))
+        made++
+        continue
+      }
       let activity: Awaited<ReturnType<typeof recentCommits>> = []
       if (token && c.github) {
         try {
@@ -167,7 +210,9 @@ export class EngineService {
           github: c.github,
           folder: c.folder,
           lastWorkedAt: formatLocal(new Date(c.lastActive)),
-          nextStep: c.description
+          nextStep: c.claudeProject ? undefined : c.description,
+          claudeProject: c.claudeProject,
+          about: c.about
         },
         activity
       )
@@ -191,3 +236,4 @@ export class EngineService {
     return added
   }
 }
+

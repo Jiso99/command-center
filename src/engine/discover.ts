@@ -118,10 +118,48 @@ export async function claudeCodeProjects(homeDir: string): Promise<ClaudeCodePro
       if (stat.mtimeMs > newest) newest = stat.mtimeMs
       if (!cwd) cwd = await readCwd(path.join(full, f))
     }
-    if (!cwd || newest === 0) continue
+    if (!cwd || newest === 0 || !looksLikeProject(cwd, homeDir)) continue
     found.set(cwd, Math.max(found.get(cwd) ?? 0, newest))
   }
   return [...found.entries()].map(([folder, ms]) => ({ folder, lastActive: new Date(ms).toISOString() }))
+}
+
+/** Everyday folders that hold many things, never one project. */
+const GENERAL_FOLDERS = new Set([
+  'downloads',
+  'desktop',
+  'documents',
+  'pictures',
+  'music',
+  'movies',
+  'videos',
+  'onedrive',
+  'icloud drive',
+  'appdata',
+  'library',
+  'tmp',
+  'temp'
+])
+
+/**
+ * False for folders that are not a project: the home folder itself (on Mac or a Windows
+ * profile like C:\Users\sam), a drive root, temporary folders, and everyday folders such as
+ * Downloads or Desktop. Works on paths written by either system.
+ */
+export function looksLikeProject(folder: string, homeDir?: string): boolean {
+  const parts = folder.split(/[\\/]/).filter(Boolean)
+  const norm = (f: string) => f.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase()
+  if (parts.length === 0) return false
+  if (/^[a-z]:$/i.test(parts[0]!) && parts.length === 1) return false
+  if (homeDir && norm(folder) === norm(homeDir)) return false
+  const lower = parts.map((p) => p.toLowerCase())
+  // A profile folder: /Users/<name>, /home/<name>, C:\Users\<name>.
+  const start = /^[a-z]:$/i.test(parts[0]!) ? 1 : 0
+  if (lower.length - start <= 2 && ['users', 'home'].includes(lower[start] ?? '')) return false
+  if (lower.length - start === 1 && lower[start] === 'root') return false
+  const last = lower[lower.length - 1]!
+  if (GENERAL_FOLDERS.has(last)) return false
+  return true
 }
 
 async function readCwd(file: string): Promise<string | undefined> {

@@ -231,7 +231,16 @@ export class Store {
   }
 
   async createProject(
-    input: { name: string; color?: ProjectColor; github?: string; folder?: string; lastWorkedAt?: string; nextStep?: string },
+    input: {
+      name: string
+      color?: ProjectColor
+      github?: string
+      folder?: string
+      lastWorkedAt?: string
+      nextStep?: string
+      claudeProject?: string
+      about?: string
+    },
     activity: ActivityEntry[] = []
   ): Promise<string> {
     const id = await this.freeProjectId(input.name)
@@ -260,6 +269,30 @@ export class Store {
       await this.writeJson(path.join('projects', projectId, 'project.json'), project)
     }
     return fresh.length
+  }
+
+  /** Links an existing project to its Claude Project and refreshes what it is about. */
+  async linkClaudeProject(projectId: string, claudeProject: string, about: string, lastActive?: string): Promise<void> {
+    const project = await this.readProject(projectId)
+    project.claudeProject = claudeProject
+    if (about) project.about = about
+    if (lastActive && (!project.lastWorkedAt || project.lastWorkedAt < lastActive)) project.lastWorkedAt = lastActive
+    await this.writeJson(path.join('projects', projectId, 'project.json'), project)
+  }
+
+  /** Takes a project off the list by moving it into ".archive" in the data folder. Nothing is deleted. */
+  async removeProject(projectId: string): Promise<boolean> {
+    if (!/^[\w-][\w.-]*$/.test(projectId)) return false
+    const from = this.safePath('projects', projectId)
+    try {
+      await fs.access(path.join(from, 'project.json'))
+    } catch {
+      return false
+    }
+    const to = this.safePath('.archive', `removed-${projectId}-${Date.now()}`)
+    await fs.mkdir(path.dirname(to), { recursive: true })
+    await fs.rename(from, to)
+    return true
   }
 
   /**

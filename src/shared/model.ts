@@ -39,6 +39,10 @@ export const ProjectFile = z.object({
   github: z.string().optional(),
   /** The folder on this computer where the work lives, when known. */
   folder: z.string().optional(),
+  /** The claude.ai Project this one came from (its id in Claude's data export). */
+  claudeProject: z.string().optional(),
+  /** What the project is about, from its Claude Project (description, instructions, Claude's memory). */
+  about: z.string().optional(),
   /** True for the example projects created on first launch. */
   sample: z.boolean().default(false)
 })

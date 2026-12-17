@@ -4,7 +4,7 @@ import type { ProjectDetail, ProjectSummary } from './projects'
 import type { RunRecord, StartRun } from './runs'
 import type { ChatMessage, ProjectBrief } from './brain'
 
-/** A project found during setup (GitHub repository and/or Claude Code folder). */
+/** A project found during setup (GitHub repository, Claude Code folder and/or Claude Project). */
 export interface Candidate {
   key: string
   name: string
@@ -12,15 +12,26 @@ export interface Candidate {
   folder?: string
   description?: string
   lastActive: string
-  sources: ('github' | 'claude-code')[]
+  sources: ('github' | 'claude-code' | 'claude-project')[]
   suggested: boolean
+  /** The claude.ai Project's id, for projects from Claude's data export. */
+  claudeProject?: string
+  about?: string
+  /** An existing project with the same name: importing links to it instead of adding a copy. */
+  existingId?: string
+  existingName?: string
 }
 
 export interface DiscoverResult {
   candidates: Candidate[]
   githubLogin?: string
   githubError?: string
+  /** Projects already in the app whose Claude Project details were refreshed from the export. */
+  refreshed?: number
 }
+
+/** Result of picking Claude's data export. */
+export type ExportPick = { canceled: true } | ({ canceled: false } & DiscoverResult)
 
 export interface IdeaRow extends Idea {
   projectName?: string
@@ -53,6 +64,8 @@ export type EngineRequest =
   | { type: 'setupState' }
   | { type: 'discover'; token?: string }
   | { type: 'import'; token?: string; picks: Candidate[]; archiveSamples: boolean }
+  | { type: 'claudeExport'; path: string }
+  | { type: 'removeProject'; projectId: string }
   | { type: 'archiveSamples' }
   | { type: 'seedSample' }
   | { type: 'syncGithub'; token?: string }
@@ -120,6 +133,12 @@ export interface CommandCenterApi {
   discover(): Promise<DiscoverResult>
   importProjects(picks: Candidate[], archiveSamples: boolean): Promise<number>
   archiveSamples(): Promise<number>
+  /** Opens a file picker for Claude's data export and lists the Claude Projects in it. */
+  importClaudeExport(): Promise<ExportPick>
+  /** Opens claude.ai's export page in the browser. */
+  openClaudeExportPage(): Promise<void>
+  /** Takes a project off the list (kept in the data folder's .archive, not deleted). */
+  removeProject(projectId: string): Promise<boolean>
   seedSample(): Promise<boolean>
   githubStatus(): Promise<GithubStatus>
   connectGithub(token: string): Promise<GithubStatus>
@@ -156,7 +175,7 @@ export interface CommandCenterApi {
 }
 
 export interface UpdateStatus {
-  state: 'idle' | 'no-token' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error'
+  state: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error'
   current: string
   latest?: string
   percent?: number

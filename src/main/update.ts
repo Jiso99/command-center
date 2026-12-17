@@ -20,6 +20,8 @@ const api = () => process.env.COMMAND_CENTER_GITHUB_API ?? 'https://api.github.c
 interface Asset {
   name: string
   url: string
+  /** Public download link (the repository is public). */
+  browser_download_url?: string
   size: number
 }
 
@@ -40,17 +42,22 @@ export class Updater {
 
   /** Looks for a newer version and, if there is one, gets it ready. Safe to call often. */
   check(): Promise<void> {
+    this.lastCheck = Date.now()
     this.checking ??= this.run().finally(() => (this.checking = undefined))
     return this.checking
   }
 
+  /** Checks again if the last look was a while ago (used when the window is opened). */
+  checkIfStale(minutes = 15): void {
+    if (Date.now() - this.lastCheck > minutes * 60_000) void this.check()
+  }
+
+  private lastCheck = 0
+
   private async run(): Promise<void> {
     if (this.staged) return
+    // The repository is public, so updates work without GitHub connected; the token just raises GitHub's limits.
     const token = await this.token()
-    if (!token) {
-      this.set({ state: 'no-token', message: 'Connect GitHub (in setup) so Command Center can update itself.' })
-      return
-    }
     this.set({ state: 'checking', message: undefined })
     try {
       const release = (await this.json(`${api()}/repos/${REPO}/releases/latest`, token)) as { tag_name: string; assets: Asset[] } | null
@@ -114,15 +121,26 @@ export class Updater {
     }
   }
 
-  private async json(url: string, token: string): Promise<unknown> {
-    const res = await net.fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } })
+  /** Asks GitHub with the token, and without it if the token is refused or can't see the repository. */
+  private async get(url: string, token: string | undefined, accept: string): Promise<Response> {
+    if (token) {
+      const res = await net.fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: accept } })
+      if (![401, 403, 404].includes(res.status)) return res
+    }
+    return net.fetch(url, { headers: { Accept: accept } })
+  }
+
+  private async json(url: string, token: string | undefined): Promise<unknown> {
+    const res = await this.get(url, token, 'application/vnd.github+json')
     if (res.status === 404) return null
     if (!res.ok) throw new Error(`GitHub said ${res.status} while checking for updates.`)
     return res.json()
   }
 
-  private async download(asset: Asset, token: string, progress?: (percent: number) => void): Promise<Buffer> {
-    const res = await net.fetch(asset.url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' } })
+  private async download(asset: Asset, token: string | undefined, progress?: (percent: number) => void): Promise<Buffer> {
+    // The public link first: the API link redirects to storage that can refuse a request still carrying the GitHub token.
+    let res = asset.browser_download_url ? await net.fetch(asset.browser_download_url).catch(() => null) : null
+    if (!res?.ok) res = await this.get(asset.url, token, 'application/octet-stream')
     if (!res.ok || !res.body) throw new Error(`Could not download the update (${res.status}).`)
     const chunks: Uint8Array[] = []
     let got = 0

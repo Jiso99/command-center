@@ -71,7 +71,7 @@ export class Advisor {
     // Adding one of Claude's own suggestions to the plan should not make it think again, so open tasks are left out.
     const recent = p.activity.slice(-8).map((a) => a.text)
     const finished = p.commitments.filter((c) => c.done).length
-    return createHash('sha1').update(JSON.stringify([p.name, p.progress, p.nextStep, recent, finished, p.needsYou.map((n) => n.question)])).digest('hex').slice(0, 12)
+    return createHash('sha1').update(JSON.stringify([p.name, p.progress, p.nextStep, p.about, recent, finished, p.needsYou.map((n) => n.question)])).digest('hex').slice(0, 12)
   }
 
   isFresh(p: Project): boolean {
@@ -88,6 +88,7 @@ export class Advisor {
     const prompt = [
       `Project: ${p.name} (${p.progress}% done overall${p.github ? `, GitHub ${p.github}` : ''}).`,
       p.nextStep ? `Its description or next step: ${p.nextStep}` : '',
+      p.about ? `From its Claude Project (the owner's chats with Claude about it):\n${p.about}` : '',
       open.length ? `Open tasks:\n${open.map((i) => `- ${i.title}${i.progress ? ` (${i.progress}%)` : ''}`).join('\n')}` : 'No open tasks.',
       p.needsYou.length ? `Waiting on the owner:\n${p.needsYou.map((n) => `- ${n.question}`).join('\n')}` : '',
       recent.length ? `Recently done, oldest first:\n${recent.map((a) => `- DONE: ${a.text}`).join('\n')}` : 'Nothing recorded as done yet.',

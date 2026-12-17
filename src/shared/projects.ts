@@ -18,6 +18,10 @@ export interface ProjectSummary {
   cold: boolean
   almostThere: boolean
   github?: string
+  /** The folder on this computer where the work lives, when known. */
+  folder?: string
+  /** True when it came from a claude.ai Project. */
+  fromClaude: boolean
   sample: boolean
 }
 
@@ -28,7 +32,6 @@ export interface DoneRow {
 
 export interface ProjectDetail extends ProjectSummary {
   nextStep?: string
-  folder?: string
   /** The single most urgent open task. */
   nowItem: PlanItem | null
   /** Every other open task, deadlines first. */
@@ -71,6 +74,8 @@ export function summarize(p: Project, now: Date): ProjectSummary {
     cold: p.status === 'active' && days !== null && days >= COLD_AFTER_DAYS,
     almostThere: p.status === 'active' && p.progress >= ALMOST_THERE_AT && p.progress < 100,
     github: p.github,
+    folder: p.folder,
+    fromClaude: Boolean(p.claudeProject),
     sample: p.sample
   }
 }
@@ -107,7 +112,6 @@ export function projectDetail(p: Project, now: Date): ProjectDetail {
   return {
     ...summarize(p, now),
     nextStep: p.nextStep,
-    folder: p.folder,
     nowItem: plan[0] ?? null,
     next: plan.slice(1),
     needsYou: p.needsYou.map((n) => ({ projectId: p.id, itemId: n.id, projectName: p.name, question: n.question })),

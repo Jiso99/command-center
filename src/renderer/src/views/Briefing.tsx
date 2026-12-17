@@ -1,5 +1,7 @@
 import type { Attention, Briefing, Nudge, PlanItem, NeedsYouRow, AwayRow } from '../../../shared/briefing'
-import { Bar, COLORS, Orb, type HoldHandlers } from '../parts/common'
+import { useEffect, useState } from 'react'
+import type { NextStep } from '../../../shared/brain'
+import { api, Bar, COLORS, Orb, type HoldHandlers } from '../parts/common'
 
 export interface BriefingActions {
   done: (projectId: string, commitmentId: string) => void
@@ -74,17 +76,7 @@ export function BriefingView({ b, act }: { b: Briefing; act: BriefingActions }) 
 }
 
 function Hero({ item, act }: { item: PlanItem | null; act: BriefingActions }) {
-  if (!item) {
-    return (
-      <section className="card first" data-testid="do-first">
-        <div className="stack">
-          <span className="label accent">NOTHING DUE</span>
-          <span className="hero">A clear board.</span>
-          <span className="muted">Open the project closest to done and take it to 100%.</span>
-        </div>
-      </section>
-    )
-  }
+  if (!item) return <ClearBoard act={act} />
   const pct = item.progress ?? 0
   const close = pct >= 75
   return (
@@ -295,6 +287,62 @@ function NudgeCard({ nudge, act }: { nudge: Nudge; act: BriefingActions }) {
       <button className="small-btn" onClick={() => act.open(nudge.projectId)}>
         Finish it
       </button>
+    </section>
+  )
+}
+
+/**
+ * Nothing is due: instead of an empty card, Claude's top suggestion for the
+ * project closest to done (made when that project changed, cached for a day).
+ */
+function ClearBoard({ act }: { act: BriefingActions }) {
+  const [pick, setPick] = useState<{ id: string; name: string; progress: number; step?: NextStep } | null>(null)
+  const [added, setAdded] = useState(false)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const list = (await api().projects()).filter((p) => p.status === 'active' && !p.sample)
+      const closest = list.sort((a, b) => b.progress - a.progress || (b.lastWorked ?? '').localeCompare(a.lastWorked ?? ''))[0]
+      if (!closest || !live) return
+      setPick({ id: closest.id, name: closest.name, progress: closest.progress })
+      const brief = await api().brief(closest.id).catch(() => null)
+      if (live && brief?.steps[0]) setPick({ id: closest.id, name: closest.name, progress: closest.progress, step: brief.steps[0] })
+    })()
+    return () => {
+      live = false
+    }
+  }, [])
+  const step = pick?.step
+  return (
+    <section className="card first" data-testid="do-first">
+      <div className="stack">
+        <span className="label accent">{step ? 'NOTHING DUE · CLAUDE SUGGESTS' : 'NOTHING DUE'}</span>
+        <span className="hero">{step ? step.title : 'A clear board.'}</span>
+        {pick ? (
+          <span className="muted">
+            <button className="link" style={{ color: 'inherit', fontSize: 'inherit' }} onClick={() => act.open(pick.id)}>
+              {pick.name}
+            </button>{' '}
+            is {pick.progress}% done{step ? `. ${step.why}` : ', the closest to finished. Open it and take it to 100%.'}
+          </span>
+        ) : (
+          <span className="muted">Open the project closest to done and take it to 100%.</span>
+        )}
+        {step && pick && (
+          <div className="inline">
+            <button
+              className="primary sm"
+              disabled={added}
+              onClick={() => void api().addCommitment(pick.id, step.title, undefined, step.minutes).then(() => setAdded(true))}
+            >
+              {added ? 'Added to today' : 'Add to today'}
+            </button>
+            <button className="small-btn" onClick={() => act.open(pick.id)}>
+              Open {pick.name}
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   )
 }
