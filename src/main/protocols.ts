@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import { inside, isAllowedModelPath } from './paths'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 /**
  * Two private address schemes:
@@ -64,8 +65,10 @@ export function handleModels(modelsDir: string, upstream = 'https://huggingface.
     const file = inside(modelsDir, url.pathname)
     if (!file) return new Response('Refused', { status: 403, headers: cors })
     try {
-      const body = await fs.readFile(file)
-      return new Response(body, { headers: { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Content-Length': String(body.length), ...cors } })
+      // Large files: let Electron stream them from disk rather than holding them in memory here.
+      const size = (await fs.stat(file)).size
+      const disk = await net.fetch(pathToFileURL(file).href)
+      return new Response(disk.body, { headers: { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Content-Length': String(size), ...cors } })
     } catch {
       // Not on disk yet: fetch it once.
     }
