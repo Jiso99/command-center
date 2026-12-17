@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 /**
  * Speech to text, entirely on this computer: Whisper (base, English) running in
- * WebAssembly or WebGPU. Audio never leaves the machine. The model is downloaded
+ * WebAssembly. Audio never leaves the machine. The model is downloaded
  * once through the app's own ccmodel:// address and kept on disk.
  */
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers'
@@ -52,24 +52,11 @@ function load(): Promise<AutomaticSpeechRecognitionPipeline> {
       post({ type: 'progress', percent: Math.min(99, Math.round((sum(loaded) / Math.max(1, sum(total))) * 100)) })
     }
   }
-  const make = async (device: 'webgpu' | 'wasm') =>
-    (await pipeline('automatic-speech-recognition', MODEL, {
-      device,
-      dtype: device === 'webgpu' ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8',
-      progress_callback
-    })) as AutomaticSpeechRecognitionPipeline
+  // WebAssembly on the processor only. WebGPU was tried first, but building its
+  // GPU programs can stall the graphics process and freeze the window for
+  // seconds (seen on Windows); short voice notes are quick enough without it.
   asr = (async () => {
-    const gpu = (self.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
-    if (gpu && (await gpu.requestAdapter().catch(() => null))) {
-      try {
-        const p = await make('webgpu')
-        post({ type: 'ready', device: 'webgpu' })
-        return p
-      } catch {
-        // Fall back to WebAssembly below.
-      }
-    }
-    const p = await make('wasm')
+    const p = (await pipeline('automatic-speech-recognition', MODEL, { device: 'wasm', dtype: 'q8', progress_callback })) as AutomaticSpeechRecognitionPipeline
     post({ type: 'ready', device: 'wasm' })
     return p
   })()
