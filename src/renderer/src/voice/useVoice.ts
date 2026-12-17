@@ -64,6 +64,7 @@ export function useVoice(): Voice {
   const [modelReady, setModelReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fake, setFake] = useState(false)
+  const testMic = useRef(false)
   const recorder = useRef<Recorder | null>(null)
   const frame = useRef<number | null>(null)
   const lastError = useRef<string | null>(null)
@@ -76,6 +77,7 @@ export function useVoice(): Voice {
   useEffect(() => {
     void window.commandCenter.voiceConfig().then((c) => {
       setFake(c.fake)
+      testMic.current = c.testMic
       if (c.fake) {
         setModelReady(true)
         return
@@ -104,7 +106,7 @@ export function useVoice(): Voice {
       if (!allowed) throw new Error('The microphone is turned off for Command Center. Turn it on in your system privacy settings.')
       const r = new Recorder()
       recorder.current = r
-      await r.start()
+      await r.start(testMic.current ? ((await window.commandCenter.testMic()) ?? undefined) : undefined)
       setStatus('listening')
       const tick = () => {
         setLevels(r.levels())

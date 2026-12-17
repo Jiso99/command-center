@@ -30,6 +30,7 @@ const api: CommandCenterApi = {
   openGithubTokenPage: () => ipcRenderer.invoke('cc:github:tokenPage'),
   openDataFolder: () => ipcRenderer.invoke('cc:openDataFolder'),
   voiceConfig: () => ipcRenderer.invoke('cc:voice:config'),
+  testMic: () => ipcRenderer.invoke('cc:voice:testMic'),
   askMic: () => ipcRenderer.invoke('cc:voice:askMic'),
   onChanged: (listener) => {
     const handler = () => listener()

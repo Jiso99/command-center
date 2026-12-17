@@ -7,13 +7,22 @@ export class Recorder {
   private chunks: Float32Array[] = []
   private bins = new Uint8Array(0)
 
-  async start(): Promise<void> {
+  /** `testSound` (tests only) plays a sound file in place of the microphone. */
+  async start(testSound?: Uint8Array): Promise<void> {
     this.chunks = []
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-    })
     this.ctx = new AudioContext({ sampleRate: 16000 })
-    const source = this.ctx.createMediaStreamSource(this.stream)
+    let source: AudioNode
+    if (testSound) {
+      const player = this.ctx.createBufferSource()
+      player.buffer = await this.ctx.decodeAudioData(testSound.slice().buffer)
+      player.start()
+      source = player
+    } else {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      })
+      source = this.ctx.createMediaStreamSource(this.stream)
+    }
     this.analyser = this.ctx.createAnalyser()
     this.analyser.fftSize = 256
     this.bins = new Uint8Array(this.analyser.frequencyBinCount)

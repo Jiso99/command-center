@@ -177,7 +177,12 @@ function modelsDir(): string {
   return process.env.COMMAND_CENTER_MODELS ?? path.join(app.getPath('userData'), 'models')
 }
 
-ipcMain.handle('cc:voice:config', () => ({ fake: process.env.COMMAND_CENTER_STT === 'fake' }))
+ipcMain.handle('cc:voice:config', () => ({ fake: process.env.COMMAND_CENTER_STT === 'fake', testMic: Boolean(process.env.COMMAND_CENTER_TEST_MIC) }))
+// Tests only: a sound file that stands in for the microphone, for test machines whose mic records silence.
+ipcMain.handle('cc:voice:testMic', async () => {
+  const file = process.env.COMMAND_CENTER_TEST_MIC
+  return file ? new Uint8Array(await fs.readFile(file)) : null
+})
 ipcMain.handle('cc:voice:askMic', async () => {
   // macOS asks the person once; Windows uses its own privacy setting.
   if (process.platform === 'darwin') return systemPreferences.askForMediaAccess('microphone')

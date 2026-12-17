@@ -43,7 +43,10 @@ async function launch(): Promise<void> {
       COMMAND_CENTER_HOME: path.join(tmp, 'home'),
       COMMAND_CENTER_GITHUB_API: github.url,
       COMMAND_CENTER_MODELS: MODELS,
-      ...(REAL_VOICE ? {} : { COMMAND_CENTER_STT: 'fake' })
+      ...(REAL_VOICE ? {} : { COMMAND_CENTER_STT: 'fake' }),
+      // GitHub's Mac test machines record pure silence from any microphone, pretend
+      // or not, so there the speech clip is played into the recorder directly.
+      ...(process.platform === 'darwin' || process.env.TEST_MIC_FILE ? { COMMAND_CENTER_TEST_MIC: SPEECH } : {})
     }
   })
   page = await app.firstWindow()
