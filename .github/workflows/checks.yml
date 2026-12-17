@@ -1,7 +1,9 @@
 name: Checks and installers
 
 # Runs every automated check on macOS and Windows 11, then builds the
-# installers and tests the installed app itself. Installers are attached
+# installers and tests the installed app itself (only the installed app,
+# to keep within the account's GitHub Actions minutes; the Linux machine
+# that writes the code runs the same tests from source before each push). Installers are attached
 # to the run as downloads.
 on:
   pull_request:
@@ -53,10 +55,6 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: App tests (from source, with the real speech model)
-        run: npx playwright test --trace off
-        env:
-          VOICE_TEST: real
       - name: Build installers
         run: npx electron-builder --publish never
         env:

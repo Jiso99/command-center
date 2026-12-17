@@ -34,8 +34,11 @@ ul { margin: 0; padding: 0; list-style: none; }
 .world { position: relative; min-height: 100vh; overflow: hidden; }
 .dots { position: fixed; inset: 0; background-image: radial-gradient(rgba(150, 170, 190, 0.16) 1px, transparent 1px); background-size: 28px 28px; pointer-events: none; }
 .blob, .blob2 { position: fixed; border-radius: 50%; pointer-events: none; }
-.blob { left: -120px; top: -160px; width: 620px; height: 620px; background: var(--glow-a); opacity: 0.3; filter: blur(120px); animation: drift 18s ease-in-out infinite alternate; }
-.blob2 { right: -160px; top: 260px; width: 560px; height: 560px; background: var(--glow-b); opacity: 0.26; filter: blur(130px); animation: drift2 22s ease-in-out infinite alternate; }
+/* Soft glows drawn as gradients, not blur filters: a moving blur is redrawn
+   every frame, which costs a whole processor core on a computer without a
+   graphics chip. */
+.blob { left: -360px; top: -400px; width: 1100px; height: 1100px; background: radial-gradient(closest-side, var(--glow-a), rgba(27, 110, 138, 0.45) 35%, transparent); opacity: 0.32; animation: drift 18s ease-in-out infinite alternate; will-change: transform; }
+.blob2 { right: -420px; top: 20px; width: 1040px; height: 1040px; background: radial-gradient(closest-side, var(--glow-b), rgba(91, 63, 176, 0.45) 35%, transparent); opacity: 0.28; animation: drift2 22s ease-in-out infinite alternate; will-change: transform; }
 
 .loading { min-height: 100vh; display: grid; place-items: center; color: var(--muted); position: relative; }
 
@@ -80,7 +83,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .row { display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; }
 .inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-.card { background: var(--card); border-radius: 20px; padding: 24px; min-width: 0; backdrop-filter: blur(6px); }
+.card { background: var(--card); border-radius: 20px; padding: 24px; min-width: 0; }
 .card.col { flex: 1 1 300px; display: flex; flex-direction: column; gap: 16px; }
 
 /* ---- Briefing header ---- */
@@ -212,6 +215,9 @@ select.field { padding-right: 8px; }
 @keyframes drift2 { from { transform: translate(0, 0) scale(1.1); } to { transform: translate(-70px, -30px) scale(1); } }
 @keyframes pulse { from { transform: scale(1); opacity: 0.9; } to { transform: scale(1.5); opacity: 0; } }
 @keyframes lvl { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+
+/* Calm: set on computers that draw without a graphics chip, where ambient motion costs a processor core. */
+.calm .first, .calm .orbit, .calm .orbit2, .calm .blob, .calm .blob2, .calm .orb .ring1 { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .first, .orbit, .orbit2, .blob, .blob2, .orb .ring1, .talk.live .levels span { animation: none; }
