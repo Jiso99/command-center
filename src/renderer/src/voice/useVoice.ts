@@ -20,6 +20,8 @@ export interface Voice {
 }
 
 const MIN_SECONDS = 0.4
+/** Below this peak level the recording is treated as silence. */
+const SILENCE = 0.01
 
 /** One speech worker for the whole app. */
 let worker: Worker | null = null
@@ -132,7 +134,13 @@ export function useVoice(): Voice {
     try {
       let peak = 0
       for (let i = 0; i < audio.length; i += 16) peak = Math.max(peak, Math.abs(audio[i]!))
-      const text = fake ? `Heard ${seconds.toFixed(1)} seconds${peak > 0.01 ? ' of sound' : ' of silence'}.` : await transcribe(audio)
+      console.info(`voice: recorded ${seconds.toFixed(1)} s, loudest ${peak.toFixed(3)}`)
+      // Whisper invents words ("you", "thank you") for silence, so skip it.
+      if (!fake && peak < SILENCE) {
+        setStatus('idle')
+        return ''
+      }
+      const text = fake ? `Heard ${seconds.toFixed(1)} seconds${peak > SILENCE ? ' of sound' : ' of silence'}.` : await transcribe(audio)
       setStatus('idle')
       return text.replace(/\[BLANK_AUDIO\]|\(.*?\)/g, '').trim()
     } catch (err) {
