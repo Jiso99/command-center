@@ -37,6 +37,11 @@ const api: CommandCenterApi = {
     ipcRenderer.on('cc:changed', handler)
     return () => ipcRenderer.removeListener('cc:changed', handler)
   },
+  onCaptureRequest: (listener) => {
+    const handler = () => listener()
+    ipcRenderer.on('cc:capture', handler)
+    return () => ipcRenderer.removeListener('cc:capture', handler)
+  },
   runs: (projectId) => request({ type: 'runs', projectId }),
   startRun: (run) => ipcRenderer.invoke('cc:run:start', run),
   answerRun: (runId, approvalId, allow) => request({ type: 'answerRun', runId, approvalId, allow }),

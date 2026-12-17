@@ -45,6 +45,12 @@ When it asks, a banner appears; click **Review**, then **Allow once** or **Say n
 The first run downloads Claude Code (about 100 MB) once. Runs use this computer's Claude Code sign-in; if that isn't set up, paste an API key under **Runs**.
 The project needs a folder on this computer that is a git project; projects found in your Claude Code history have one.
 
+## Always there
+
+Command Center sits in the menu bar on a Mac and in the taskbar corner on Windows (click the little ring).
+Closing the window keeps it running there, so Claude's runs carry on; quit from that menu.
+It starts with the computer, quietly in the background. Turn that off with **Start with the computer** in the same menu.
+
 ## Your data
 
 The app keeps everything in a folder called **Command Center** inside your **Documents** folder, as plain files.

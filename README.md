@@ -4,7 +4,7 @@ A desktop app for Mac and Windows that keeps every project, commitment and Claud
 
 **The goal:** help everyone who is a "90%er" reach 100% on whatever they are working on. Every feature is judged by whether it gets things past the finish line.
 
-Status: fourth build. "Let Claude handle it" hands a task to Claude, which works on its own git branch inside hard rules enforced in code. Hold Space to talk (speech is turned into text on the computer itself). Setup finds your projects on GitHub and in Claude Code history; the briefing, project cards and Idea Lab work with real files on Mac and Windows. See [how to install it](docs/install.md).
+Status: fifth build. It lives in the menu bar (Mac) or the taskbar corner (Windows) and starts with the computer, so Claude's runs keep going with the window closed. "Let Claude handle it" hands a task to Claude, which works on its own git branch inside hard rules enforced in code. Hold Space to talk (speech is turned into text on the computer itself). Setup finds your projects on GitHub and in Claude Code history; the briefing, project cards and Idea Lab work with real files on Mac and Windows. See [how to install it](docs/install.md).
 
 ![Morning briefing](docs/screenshots/briefing.png)
 
@@ -38,6 +38,7 @@ npm run package    # build installers into dist/
 - `src/engine/discover.ts` finds projects on GitHub and in Claude Code history for setup.
 - `src/engine/rules.ts` is the hard rules and autonomy tiers; every tool call in a run is judged there first.
 - `src/engine/runner.ts` runs Claude (Agent SDK, `agent.ts`) on a task in a git worktree on its own branch, with spend and time caps.
+- `src/main/tray.ts` is the tray icon and menu, and start-with-the-computer.
 - `src/main/claude.ts` downloads the matching Claude Code program once, checked against its published SHA-512.
 
 ## Documents

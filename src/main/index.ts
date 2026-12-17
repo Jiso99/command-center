@@ -7,6 +7,8 @@ import type { StartRun } from '../shared/runs'
 import { ensureClaude, isInstalled } from './claude'
 import { handleApp, handleModels, registerSchemes } from './protocols'
 import { clearSecret, clearToken, loadSecret, loadToken, saveSecret, saveToken } from './secrets'
+import { createTray, openedAtLogin, refreshTray, setStartsWithComputer, startsWithComputer } from './tray'
+import { isActive, type RunRecord } from '../shared/runs'
 
 registerSchemes()
 
@@ -34,24 +36,38 @@ function localStatePath(): string {
   return path.join(app.getPath('userData'), 'local-state.json')
 }
 
-async function readLastSeen(): Promise<string | undefined> {
+interface LocalState {
+  lastSeenAt?: string
+  /** Set once start-with-the-computer has been switched on the first time (or off by the owner). */
+  loginItemDecided?: boolean
+}
+
+async function readLocalState(): Promise<LocalState> {
   try {
-    const raw = JSON.parse(await fs.readFile(localStatePath(), 'utf8')) as { lastSeenAt?: string }
-    return raw.lastSeenAt
+    return JSON.parse(await fs.readFile(localStatePath(), 'utf8')) as LocalState
   } catch {
-    return undefined
+    return {}
   }
 }
 
-async function writeLastSeen(at: Date): Promise<void> {
+async function writeLocalState(patch: LocalState): Promise<void> {
+  const next = { ...(await readLocalState()), ...patch }
   await fs.mkdir(path.dirname(localStatePath()), { recursive: true })
-  await fs.writeFile(localStatePath(), JSON.stringify({ lastSeenAt: at.toISOString() }, null, 2), 'utf8')
+  await fs.writeFile(localStatePath(), JSON.stringify(next, null, 2), 'utf8')
 }
 
 // Tests run with their own throwaway profile so they never touch real settings.
 if (process.env.COMMAND_CENTER_PROFILE) app.setPath('userData', process.env.COMMAND_CENTER_PROFILE)
 
+// One Command Center per computer: opening it again brings the window back.
+if (!app.requestSingleInstanceLock()) app.quit()
+app.on('second-instance', () => showWindow())
+
 let engine: UtilityProcess | undefined
+/** Latest status of each run this session, for the tray. */
+const runStatus = new Map<string, RunRecord['status']>()
+/** True once the owner chose Quit; until then, closing the window only hides it. */
+let quitting = false
 let window: BrowserWindow | undefined
 let nextId = 1
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
@@ -63,7 +79,11 @@ function startEngine(lastSeenAt: string | undefined): Promise<void> {
     engine!.on('message', (msg: FromEngine) => {
       if (msg.type === 'ready') resolve()
       else if (msg.type === 'changed') window?.webContents.send('cc:changed')
-      else if (msg.type === 'run') window?.webContents.send('cc:run', msg.run)
+      else if (msg.type === 'run') {
+        window?.webContents.send('cc:run', msg.run)
+        runStatus.set(msg.run.id, msg.run.status)
+        refreshTray()
+      }
       else if (msg.type === 'response') {
         const p = pending.get(msg.id)
         if (!p) return
@@ -95,6 +115,26 @@ async function ask(request: EngineRequest): Promise<unknown> {
   })
 }
 
+/** Shows the window, creating it if needed. */
+function showWindow(): void {
+  if (!window) createWindow()
+  else {
+    if (window.isMinimized()) window.restore()
+    window.show()
+    window.focus()
+  }
+}
+
+function runLine(): string | undefined {
+  const statuses = [...runStatus.values()]
+  const going = statuses.filter((s) => isActive({ status: s })).length
+  const waiting = statuses.filter((s) => s === 'waiting').length
+  if (!going) return undefined
+  return `Claude: ${going} run${going === 1 ? '' : 's'} going${waiting ? ` · ${waiting} need${waiting === 1 ? 's' : ''} your OK` : ''}`
+}
+
+let startHidden = false
+
 function createWindow(): void {
   window = new BrowserWindow({
     width: 1280,
@@ -112,7 +152,14 @@ function createWindow(): void {
       nodeIntegration: false
     }
   })
-  window.once('ready-to-show', () => window?.show())
+  if (!startHidden) window.once('ready-to-show', () => window?.show())
+  startHidden = false
+  // Closing the window keeps Command Center running in the tray, so runs carry on.
+  window.on('close', (e) => {
+    if (quitting) return
+    e.preventDefault()
+    window?.hide()
+  })
   // Links never open inside the app window.
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url)
@@ -237,20 +284,43 @@ app.whenReady().then(async () => {
     callback(audioOnly && own(wc.getURL()))
   })
   session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => permission === 'media' && own(origin + '/'))
-  const lastSeenAt = await readLastSeen()
-  await writeLastSeen(new Date())
-  ready = startEngine(lastSeenAt)
+  const state = await readLocalState()
+  await writeLocalState({ lastSeenAt: new Date().toISOString() })
+  ready = startEngine(state.lastSeenAt)
+  // Start with the computer, switched on once for an installed app; the tray menu turns it off.
+  if (!state.loginItemDecided && app.isPackaged && !process.env.COMMAND_CENTER_PROFILE) {
+    setStartsWithComputer(true)
+    await writeLocalState({ loginItemDecided: true })
+  }
+  startHidden = openedAtLogin()
   createWindow()
+  const tray = createTray({
+    open: showWindow,
+    capture: () => {
+      showWindow()
+      window?.webContents.send('cc:capture')
+    },
+    quit: () => app.quit(),
+    runLine,
+    startsWithComputer,
+    setStartsWithComputer: (on) => {
+      setStartsWithComputer(on)
+      void writeLocalState({ loginItemDecided: true })
+      refreshTray()
+    }
+  })
+  ;(globalThis as Record<string, unknown>).__commandCenterTray = tray
   void ready.then(syncGithub)
   setInterval(() => void syncGithub(), 30 * 60_000)
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
+  app.on('activate', showWindow)
 })
 
 app.on('window-all-closed', () => {
-  // Tray mode comes later; for now closing the window quits on every system.
-  app.quit()
+  // Stay in the tray. Quit from the tray menu.
+})
+
+app.on('before-quit', () => {
+  quitting = true
 })
 
 app.on('will-quit', () => engine?.kill())
