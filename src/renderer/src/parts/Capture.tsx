@@ -1,16 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectSummary } from '../../../shared/projects'
-import { api } from './common'
+import type { Voice } from '../voice/useVoice'
+import { api, Levels } from './common'
 
-export function Capture({ close, saved }: { close: () => void; saved: (message: string) => void }) {
-  const [text, setText] = useState('')
+export function Capture({ close, saved, initialText, voice }: { close: () => void; saved: (message: string) => void; initialText: string; voice: Voice }) {
+  const [text, setText] = useState(initialText)
+  const talking = useRef(false)
+
+  const talkStart = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    talking.current = true
+    void voice.start()
+  }
+  const talkEnd = async () => {
+    if (!talking.current) return
+    talking.current = false
+    const heard = await voice.stop()
+    if (heard) setText((t) => (t.trim() ? `${t.trim()} ${heard}` : heard))
+    else setError(voice.takeError() ?? "Didn't catch anything. Hold the mic button while you talk.")
+    box.current?.focus()
+  }
   const [projectId, setProjectId] = useState('')
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [error, setError] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    box.current?.focus()
+    const el = box.current
+    el?.focus()
+    el?.setSelectionRange(el.value.length, el.value.length)
     void api().projects().then((p) => setProjects(p.filter((x) => x.status === 'active')))
   }, [])
 
@@ -29,7 +48,13 @@ export function Capture({ close, saved }: { close: () => void; saved: (message: 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="capture" role="dialog" aria-label="Capture a thought" onKeyDown={(e) => e.key === 'Escape' && close()}>
-        <span className="label accent">CAPTURE</span>
+        <div className="split" style={{ alignItems: 'center' }}>
+          <span className="label accent">{initialText ? 'CAPTURE · FROM YOUR VOICE' : 'CAPTURE'}</span>
+          <button className={`talk${voice.status === 'listening' ? ' on' : ''}`} onPointerDown={talkStart} onPointerUp={() => void talkEnd()} aria-label="Hold to add by voice">
+            <Levels levels={voice.status === 'listening' ? voice.levels : undefined} />
+            {voice.status === 'listening' ? 'LISTENING' : voice.status === 'thinking' ? 'WRITING IT DOWN' : 'HOLD TO TALK'}
+          </button>
+        </div>
         <textarea
           ref={box}
           className="field"
@@ -59,7 +84,7 @@ export function Capture({ close, saved }: { close: () => void; saved: (message: 
           </button>
         </div>
         {error && <span className="error">{error}</span>}
-        <span className="muted small">Enter to save · Esc to close · Voice comes in a later build</span>
+        <span className="muted small">Enter to save · Esc to close · Edit anything the voice got wrong</span>
       </div>
     </div>
   )

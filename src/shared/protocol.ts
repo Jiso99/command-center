@@ -111,5 +111,7 @@ export interface CommandCenterApi {
   disconnectGithub(): Promise<void>
   openGithubTokenPage(): Promise<void>
   openDataFolder(): Promise<void>
+  voiceConfig(): Promise<{ fake: boolean }>
+  askMic(): Promise<boolean>
   onChanged(listener: () => void): () => void
 }

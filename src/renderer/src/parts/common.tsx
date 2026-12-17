@@ -18,22 +18,28 @@ export function Bar({ value, thin, label, done }: { value: number; thin?: boolea
   )
 }
 
-/** The small "level bars" that move while the app listens. */
-export function Levels() {
+/** The small "level bars". With live levels they follow the microphone. */
+export function Levels({ levels }: { levels?: number[] }) {
   return (
     <span className="levels" aria-hidden="true">
-      <span />
-      <span />
-      <span />
-      <span />
-      <span />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <span key={i} style={levels ? { transform: `scaleY(${0.2 + 0.8 * (levels[i] ?? 0)})`, animation: 'none' } : undefined} />
+      ))}
     </span>
   )
 }
 
-export function Orb({ onClick }: { onClick: () => void }) {
+/** Press and hold to talk; a quick click opens typed capture. */
+export interface HoldHandlers {
+  onPointerDown: (e: React.PointerEvent) => void
+  onPointerUp: (e: React.PointerEvent) => void
+  onPointerLeave: (e: React.PointerEvent) => void
+  onKeyDown: (e: React.KeyboardEvent) => void
+}
+
+export function Orb({ hold, live }: { hold: HoldHandlers; live?: boolean }) {
   return (
-    <button className="orb" aria-label="Capture a thought (Space)" onClick={onClick}>
+    <button className={`orb${live ? ' live' : ''}`} aria-label="Hold to talk, or click to type" {...hold}>
       <span className="ring1" aria-hidden="true" />
       <span className="ring2" aria-hidden="true" />
       <span className="core" aria-hidden="true" />

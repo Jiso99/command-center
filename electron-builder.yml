@@ -11,6 +11,8 @@ asar: true
 artifactName: Command-Center-${version}-${os}-${arch}.${ext}
 mac:
   category: public.app-category.productivity
+  extendInfo:
+    NSMicrophoneUsageDescription: Command Center listens only while you hold Space, and turns your words into text on this computer.
   target:
     - target: dmg
       arch: [arm64, x64]

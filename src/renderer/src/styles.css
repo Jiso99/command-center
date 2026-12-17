@@ -217,3 +217,17 @@ select.field { padding-right: 8px; }
   .first, .orbit, .orbit2, .blob, .blob2, .orb .ring1, .talk.live .levels span { animation: none; }
   .bar > div, .ring-main circle { transition: none; }
 }
+
+/* ---- Voice ---- */
+.talk.on { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(94, 230, 255, 0.5), 0 0 18px rgba(94, 230, 255, 0.25); }
+.levels span { transition: transform 0.08s linear; }
+.overlay.listen { place-items: center; padding-top: 0; }
+.listen-box { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; padding: 40px 48px; }
+.listen-box .orb { width: 160px; height: 160px; pointer-events: none; }
+.listen-box .orb .ring1, .listen-box .orb .ring2 { inset: 16px; }
+.listen-box .orb .core { inset: 44px; }
+.orb.live .core { animation: breathe-core 1.2s ease-in-out infinite alternate; }
+.talk-levels .levels { height: 48px; gap: 6px; }
+.talk-levels .levels span { width: 8px; height: 48px; border-radius: 4px; }
+@keyframes breathe-core { from { transform: scale(0.94); } to { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .orb.live .core { animation: none; } }

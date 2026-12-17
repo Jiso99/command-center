@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Briefing } from '../../shared/briefing'
 import { Capture } from './parts/Capture'
-import { api, Levels } from './parts/common'
+import { api, Levels, Orb, type HoldHandlers } from './parts/common'
+import { useVoice, type Voice } from './voice/useVoice'
 import { BriefingView } from './views/Briefing'
 import { IdeasView } from './views/Ideas'
 import { ProjectsView } from './views/Projects'
@@ -24,7 +25,61 @@ export function App() {
   const [version, setVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [capturing, setCapturing] = useState(false)
+  const [captureText, setCaptureText] = useState('')
   const [toast, setToast] = useState<string | null>(null)
+  const voice = useVoice()
+  const [listening, setListening] = useState(false)
+  const holdTimer = useRef<number | null>(null)
+  const holding = useRef(false)
+  const starting = useRef<Promise<void> | null>(null)
+
+  const openCapture = useCallback((text = '') => {
+    setCaptureText(text)
+    setCapturing(true)
+  }, [])
+
+  /** Press: a short tap types, holding for a moment talks. */
+  const pressStart = useCallback(() => {
+    if (holding.current) return
+    holding.current = true
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null
+      setListening(true)
+      starting.current = voice.start()
+    }, 250)
+  }, [voice])
+
+  const pressEnd = useCallback(async () => {
+    if (!holding.current) return
+    holding.current = false
+    if (holdTimer.current !== null) {
+      clearTimeout(holdTimer.current)
+      holdTimer.current = null
+      openCapture('')
+      return
+    }
+    await starting.current
+    const text = await voice.stop()
+    setListening(false)
+    if (text) openCapture(text)
+    else setToast(voice.takeError() ?? "Didn't catch anything. Hold a little longer while you talk.")
+  }, [voice, openCapture])
+
+  const hold: HoldHandlers = {
+    onPointerDown: (e) => {
+      if (e.button !== 0) return
+      ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+      pressStart()
+    },
+    onPointerUp: () => void pressEnd(),
+    onPointerLeave: () => undefined,
+    onKeyDown: (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        openCapture('')
+      }
+    }
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -49,19 +104,25 @@ export function App() {
     }
   }, [refresh])
 
-  // Space anywhere (when not typing) opens capture.
+  // Space anywhere (when not typing): tap to type, hold to talk.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !e.repeat && !typing() && !capturing) {
-        const target = e.target as HTMLElement | null
-        if (target?.tagName === 'BUTTON') return
-        e.preventDefault()
-        setCapturing(true)
-      }
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || typing() || capturing) return
+      e.preventDefault()
+      if (!e.repeat) pressStart()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [capturing])
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !holding.current) return
+      e.preventDefault()
+      void pressEnd()
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [capturing, pressStart, pressEnd])
 
   useEffect(() => {
     if (!toast) return
@@ -110,9 +171,9 @@ export function App() {
               {tab('ideas', 'Idea Lab')}
             </div>
             <div className="inline">
-              <button className="talk" onClick={() => setCapturing(true)} aria-label="Capture a thought (Space)">
-                <Levels />
-                SPACE TO CAPTURE
+              <button className={`talk${voice.status === 'listening' ? ' on' : ''}`} aria-label="Hold to talk, or click to type" {...hold}>
+                <Levels levels={voice.status === 'listening' ? voice.levels : undefined} />
+                {talkLabel(voice)}
               </button>
               <button className="small-btn" onClick={() => void api().openDataFolder()} title="Open the data folder">
                 Data folder
@@ -137,23 +198,61 @@ export function App() {
                 pushBack: (i) => guard(() => api().pushBack(i.projectId, i.commitmentId)),
                 resolve: (r) => guard(() => api().resolveNeed(r.projectId, r.itemId)),
                 open: (id) => go({ name: 'project', id }),
-                capture: () => setCapturing(true),
+                hold,
                 setup: () => go({ name: 'setup', firstRun: false })
               }}
             />
           )}
           {view.name === 'projects' && <ProjectsView version={version} open={(id) => go({ name: 'project', id })} setup={() => go({ name: 'setup', firstRun: false })} />}
           {view.name === 'project' && <ProjectView id={view.id} version={version} back={() => go({ name: 'projects' })} onError={setError} />}
-          {view.name === 'ideas' && <IdeasView version={version} capture={() => setCapturing(true)} onError={setError} />}
+          {view.name === 'ideas' && <IdeasView version={version} capture={() => openCapture('')} onError={setError} />}
           {view.name === 'setup' && <SetupView firstRun={view.firstRun} done={finishSetup} />}
         </main>
       )}
-      {capturing && <Capture close={() => setCapturing(false)} saved={setToast} />}
+      {listening && <Listening voice={voice} />}
+      {capturing && <Capture initialText={captureText} voice={voice} close={() => setCapturing(false)} saved={setToast} />}
       {toast && (
         <div className="toast" role="status">
           {toast}
         </div>
       )}
+    </div>
+  )
+}
+
+function talkLabel(v: Voice): string {
+  if (v.status === 'listening') return 'LISTENING'
+  if (v.status === 'thinking') return 'WRITING IT DOWN'
+  if (!v.modelReady && v.error) return 'VOICE UNAVAILABLE · CLICK TO TYPE'
+  if (!v.modelReady && v.modelPercent !== null) return `VOICE GETTING READY ${v.modelPercent}%`
+  return 'HOLD SPACE TO TALK'
+}
+
+function Listening({ voice }: { voice: Voice }) {
+  const heading =
+    voice.status === 'thinking'
+      ? voice.modelReady
+        ? 'Writing it down…'
+        : `Getting voice ready, first time only… ${voice.modelPercent ?? 0}%`
+      : voice.status === 'error'
+        ? 'Voice hit a problem'
+        : 'Listening…'
+  return (
+    <div className="overlay listen" role="dialog" aria-label="Listening">
+      <div className="listen-box">
+        <Orb hold={{ onPointerDown: () => undefined, onPointerUp: () => undefined, onPointerLeave: () => undefined, onKeyDown: () => undefined }} live />
+        <span className="hero" style={{ fontSize: 28 }}>
+          {heading}
+        </span>
+        {voice.status === 'listening' && (
+          <span className="talk-levels">
+            <Levels levels={voice.levels} />
+          </span>
+        )}
+        <span className="muted">
+          {voice.status === 'error' ? voice.error : 'Let go when you are done. It stays on this computer.'}
+        </span>
+      </div>
     </div>
   )
 }
