@@ -1,31 +1,44 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Attention, Briefing, Nudge, PlanItem, NeedsYouRow, AwayRow } from '../../shared/briefing'
-import type { ProjectColor } from '../../shared/model'
+import type { Briefing } from '../../shared/briefing'
+import { Capture } from './parts/Capture'
+import { api, Levels } from './parts/common'
+import { BriefingView } from './views/Briefing'
+import { IdeasView } from './views/Ideas'
+import { ProjectsView } from './views/Projects'
+import { ProjectView } from './views/ProjectView'
+import { SetupView } from './views/Setup'
 
-const COLORS: Record<ProjectColor, string> = {
-  cyan: '#5EE6FF',
-  violet: '#B9A1FF',
-  amber: '#FFB65C',
-  green: '#6EE7A8',
-  grey: '#96A1AE'
+type View = { name: 'briefing' } | { name: 'projects' } | { name: 'project'; id: string } | { name: 'ideas' } | { name: 'setup'; firstRun: boolean }
+
+/** True when the person is typing somewhere, so Space should type a space. */
+function typing(): boolean {
+  const el = document.activeElement
+  if (!el) return false
+  const tag = el.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable
 }
 
-const api = () => window.commandCenter
-
 export function App() {
+  const [view, setView] = useState<View | null>(null)
   const [briefing, setBriefing] = useState<Briefing | null>(null)
+  const [version, setVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [capturing, setCapturing] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     try {
       setBriefing(await api().getBriefing())
-      setError(null)
+      setVersion((v) => v + 1)
     } catch (err) {
       setError((err as Error).message)
     }
   }, [])
 
   useEffect(() => {
+    void api()
+      .setupState()
+      .then((s) => setView(s.projectCount === 0 ? { name: 'setup', firstRun: true } : { name: 'briefing' }))
     void refresh()
     const off = api().onChanged(() => void refresh())
     // Keep the clock and due labels current.
@@ -36,277 +49,111 @@ export function App() {
     }
   }, [refresh])
 
-  const act = (fn: () => Promise<unknown>) => async () => {
-    try {
-      await fn()
-      await refresh()
-    } catch (err) {
-      setError((err as Error).message)
+  // Space anywhere (when not typing) opens capture.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !e.repeat && !typing() && !capturing) {
+        const target = e.target as HTMLElement | null
+        if (target?.tagName === 'BUTTON') return
+        e.preventDefault()
+        setCapturing(true)
+      }
     }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [capturing])
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 3500)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  const guard = (fn: () => Promise<unknown>) => {
+    void fn().catch((err: Error) => setError(err.message))
   }
 
-  if (!briefing) {
-    return <div className="loading">{error ? `Could not load: ${error}` : 'Loading your briefing…'}</div>
+  const go = (v: View) => {
+    setError(null)
+    setView(v)
+    window.scrollTo(0, 0)
   }
 
-  const b = briefing
-  return (
-    <main className="page">
-      <header className="top">
-        <div className="title">
-          <h1>{b.greeting}</h1>
-          <span className="mono muted">
-            {b.stamp}
-            {b.isSample ? ' · SAMPLE DATA' : ''}
-          </span>
-        </div>
-        <button className="pill" onClick={() => void api().openDataFolder()}>
-          <span className="dot" aria-hidden="true" />
-          Open data folder
-        </button>
-      </header>
+  const finishSetup = () => {
+    void refresh()
+    go({ name: 'briefing' })
+  }
 
-      {error && (
-        <div className="banner warn" role="alert">
-          Something went wrong: {error}
-        </div>
-      )}
-      {b.problems.length > 0 && (
-        <div className="banner warn" role="alert" data-testid="problems">
-          {b.problems.length === 1 ? '1 file could not be read' : `${b.problems.length} files could not be read`}:{' '}
-          {b.problems.map((p) => `${p.file} (${p.message})`).join('; ')}
-        </div>
-      )}
-
-      <div className="row">
-        <DoFirst
-          item={b.doFirst}
-          onDone={(i) => act(() => api().markDone(i.projectId, i.commitmentId))()}
-          onPushBack={(i) => act(() => api().pushBack(i.projectId, i.commitmentId))()}
-        />
-        <AttentionRing attention={b.attention} />
-      </div>
-
-      <div className="row">
-        <ThenToday items={b.thenToday} onDone={(i) => act(() => api().markDone(i.projectId, i.commitmentId))()} />
-        <NeedsYou rows={b.needsYou} onResolve={(r) => act(() => api().resolveNeed(r.projectId, r.itemId))()} />
-        <WhileAway rows={b.whileAway} />
-      </div>
-
-      {b.nudges.length > 0 && (
-        <div className="row">
-          {b.nudges.map((n) => (
-            <NudgeCard
-              key={nudgeKey(n)}
-              nudge={n}
-              onDone={(projectId, commitmentId) => act(() => api().markDone(projectId, commitmentId))()}
-            />
-          ))}
-        </div>
-      )}
-    </main>
-  )
-}
-
-function DoFirst(props: { item: PlanItem | null; onDone: (i: PlanItem) => void; onPushBack: (i: PlanItem) => void }) {
-  const { item } = props
-  if (!item) {
+  const tab = (name: 'briefing' | 'projects' | 'ideas', label: string, count?: number) => {
+    const on = view?.name === name || (name === 'projects' && view?.name === 'project')
     return (
-      <section className="card first" data-testid="do-first">
-        <span className="label accent">DO THIS FIRST</span>
-        <span className="hero">Nothing is due.</span>
-        <span className="muted">Pick the project closest to done and finish it.</span>
-      </section>
+      <button className={`tab${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => go({ name } as View)}>
+        {label}
+        {count ? <span className="count">{count}</span> : null}
+      </button>
     )
   }
-  return (
-    <section className={`card first${item.overdue ? ' overdue' : ''}`} data-testid="do-first">
-      <div className="stack">
-        <span className="label accent">DO THIS FIRST</span>
-        <span className="hero">{item.title}</span>
-        <span className={item.overdue ? 'amber' : 'muted'}>
-          {item.projectName} · {item.detail}
-        </span>
-      </div>
-      {item.progress !== null && (
-        <div className="stack tight">
-          <div className="label muted split">
-            <span>{item.progress}% DONE</span>
-            <span>{item.progress >= 50 ? 'LAST STRETCH' : 'KEEP GOING'}</span>
-          </div>
-          <div className="bar" role="img" aria-label={`${item.title} ${item.progress} percent done`}>
-            <div style={{ width: `${item.progress}%` }} />
-          </div>
-        </div>
-      )}
-      <div className="actions">
-        <button className="primary" onClick={() => props.onDone(item)}>
-          Mark done
-        </button>
-        <button className="ghost" onClick={() => props.onPushBack(item)}>
-          Push to tomorrow
-        </button>
-      </div>
-    </section>
-  )
-}
 
-const R = 108
-const CIRC = 2 * Math.PI * R
-
-function AttentionRing({ attention }: { attention: Attention }) {
-  const slices = attention.slices.filter((s) => s.percent > 0)
-  let offset = 0
-  const gap = slices.length > 1 ? 4 : 0
-  const label = attention.slices.map((s) => `${s.projectName} ${s.percent} percent`).join(', ')
   return (
-    <section className="card ring-card" data-testid="attention">
-      <span className="label muted self-start">ATTENTION THIS WEEK</span>
-      <div className="ring">
-        <svg className="orbit2" aria-hidden="true" viewBox="0 0 300 300">
-          <circle cx="150" cy="150" r="144" fill="none" stroke="rgba(94,230,255,.28)" strokeWidth="1" strokeDasharray="2 10" />
-        </svg>
-        <svg className="orbit" aria-hidden="true" viewBox="0 0 300 300">
-          <circle cx="150" cy="150" r="130" fill="none" stroke="#5EE6FF" strokeWidth="2" strokeDasharray="80 737" strokeLinecap="round" />
-        </svg>
-        <svg role="img" aria-label={`Attention this week: ${label}`} viewBox="0 0 300 300" className="ring-main">
-          <circle cx="150" cy="150" r={R} fill="none" stroke="#1A212C" strokeWidth="12" />
-          {slices.map((s) => {
-            const len = Math.max((s.percent / 100) * CIRC - gap, 1)
-            const el = (
-              <circle
-                key={s.projectName}
-                cx="150"
-                cy="150"
-                r={R}
-                fill="none"
-                stroke={COLORS[s.color]}
-                strokeWidth="12"
-                strokeDasharray={`${len} ${CIRC}`}
-                strokeDashoffset={-offset}
-              />
-            )
-            offset += (s.percent / 100) * CIRC
-            return el
-          })}
-        </svg>
-        <div className="ring-center">
-          <span className="big">
-            {attention.moved} of {attention.total}
-          </span>
-          <span className="muted small">projects moved</span>
-        </div>
-      </div>
-      <div className="legend mono">
-        {attention.slices.map((s) => (
-          <span key={s.projectName} style={{ color: s.percent > 0 ? COLORS[s.color] : COLORS.grey }}>
-            {s.projectName.toUpperCase()} {s.percent}%
-          </span>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function ThenToday({ items, onDone }: { items: PlanItem[]; onDone: (i: PlanItem) => void }) {
-  return (
-    <section className="card col" data-testid="then-today">
-      <h2 className="label muted">THEN TODAY</h2>
-      {items.length === 0 && <span className="muted">Nothing else is lined up.</span>}
-      <ul className="list">
-        {items.map((i) => (
-          <li key={`${i.projectId}/${i.commitmentId}`} className="plan-row">
-            <button className="check" aria-label={`Mark "${i.title}" done`} onClick={() => onDone(i)} />
-            <div className="stack none">
-              <span className="strong">{i.title}</span>
-              <span className={i.overdue ? 'amber small' : 'muted small'}>
-                {i.projectName} · {i.detail}
-              </span>
+    <div className="world">
+      <div className="dots" aria-hidden="true" />
+      <div className="blob" aria-hidden="true" />
+      <div className="blob2" aria-hidden="true" />
+      {!view || !briefing ? (
+        <div className="loading">{error ? `Could not load: ${error}` : 'Loading your briefing…'}</div>
+      ) : (
+        <main className="page">
+          <nav className="topbar" aria-label="Main">
+            <div className="tabs">
+              {tab('briefing', 'Briefing')}
+              {tab('projects', 'Projects', briefing.needsYou.length)}
+              {tab('ideas', 'Idea Lab')}
             </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
+            <div className="inline">
+              <button className="talk" onClick={() => setCapturing(true)} aria-label="Capture a thought (Space)">
+                <Levels />
+                SPACE TO CAPTURE
+              </button>
+              <button className="small-btn" onClick={() => void api().openDataFolder()} title="Open the data folder">
+                Data folder
+              </button>
+            </div>
+          </nav>
 
-function NeedsYou({ rows, onResolve }: { rows: NeedsYouRow[]; onResolve: (r: NeedsYouRow) => void }) {
-  return (
-    <section className="card col" data-testid="needs-you">
-      <h2 className={`label ${rows.length ? 'amber' : 'muted'}`}>NEEDS YOU · {rows.length}</h2>
-      {rows.length === 0 && <span className="muted">Nothing is waiting on you.</span>}
-      {rows.map((r, idx) => (
-        <div key={`${r.projectId}/${r.itemId}`} className="stack">
-          {idx > 0 && <div className="divider" />}
-          <span>
-            <span className="strong">{r.projectName}.</span> {r.question}
-          </span>
-          <div>
-            <button className="small-btn" onClick={() => onResolve(r)}>
-              Mark handled
-            </button>
-          </div>
+          {error && (
+            <div className="banner warn" role="alert">
+              <span>Something went wrong: {error}</span>
+              <button className="small-btn" onClick={() => setError(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {view.name === 'briefing' && (
+            <BriefingView
+              b={briefing}
+              act={{
+                done: (p, c) => guard(() => api().markDone(p, c)),
+                pushBack: (i) => guard(() => api().pushBack(i.projectId, i.commitmentId)),
+                resolve: (r) => guard(() => api().resolveNeed(r.projectId, r.itemId)),
+                open: (id) => go({ name: 'project', id }),
+                capture: () => setCapturing(true),
+                setup: () => go({ name: 'setup', firstRun: false })
+              }}
+            />
+          )}
+          {view.name === 'projects' && <ProjectsView version={version} open={(id) => go({ name: 'project', id })} setup={() => go({ name: 'setup', firstRun: false })} />}
+          {view.name === 'project' && <ProjectView id={view.id} version={version} back={() => go({ name: 'projects' })} onError={setError} />}
+          {view.name === 'ideas' && <IdeasView version={version} capture={() => setCapturing(true)} onError={setError} />}
+          {view.name === 'setup' && <SetupView firstRun={view.firstRun} done={finishSetup} />}
+        </main>
+      )}
+      {capturing && <Capture close={() => setCapturing(false)} saved={setToast} />}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
         </div>
-      ))}
-    </section>
-  )
-}
-
-function WhileAway({ rows }: { rows: AwayRow[] }) {
-  return (
-    <section className="card col" data-testid="while-away">
-      <h2 className="label muted">WHILE YOU WERE AWAY</h2>
-      {rows.length === 0 && <span className="muted">Nothing new since you last looked.</span>}
-      <ul className="list">
-        {rows.map((r, idx) => (
-          <li key={idx} className="stack none">
-            <span className="mono small green">{r.time} DONE</span>
-            <span>
-              <span className="strong">{r.projectName}.</span> {r.text}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-function nudgeKey(n: Nudge): string {
-  return n.kind === 'pushed-back' ? `${n.kind}/${n.projectId}/${n.commitmentId}` : `${n.kind}/${n.projectId}`
-}
-
-function NudgeCard({ nudge, onDone }: { nudge: Nudge; onDone: (projectId: string, commitmentId: string) => void }) {
-  if (nudge.kind === 'pushed-back') {
-    return (
-      <section className="nudge amber-edge" data-testid="nudge">
-        <span>
-          <span className="strong">You've pushed "{nudge.title}" back {nudge.times} times.</span>{' '}
-          <span className="muted">It's {nudge.due}.</span>
-        </span>
-        <button className="small-btn" onClick={() => onDone(nudge.projectId, nudge.commitmentId)}>
-          Mark done
-        </button>
-      </section>
-    )
-  }
-  if (nudge.kind === 'going-cold') {
-    return (
-      <section className="nudge dashed" data-testid="nudge">
-        <span>
-          <span className="strong">{nudge.projectName} is going cold.</span>{' '}
-          <span className="muted">No work in {nudge.days} days.</span>
-        </span>
-      </section>
-    )
-  }
-  return (
-    <section className="nudge green-edge" data-testid="nudge">
-      <span>
-        <span className="strong">
-          {nudge.projectName} is at {nudge.progress}%.
-        </span>{' '}
-        <span className="muted">{nudge.nextStep ? `Next: ${nudge.nextStep}.` : 'Finish it before starting something new.'}</span>
-      </span>
-    </section>
+      )}
+    </div>
   )
 }

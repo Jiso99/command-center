@@ -21,8 +21,14 @@ Every pull request and every change to `main` builds fresh installers for Mac an
 1. Run the `.exe`. If Windows SmartScreen appears, click **More info > Run anyway** (the app is not yet signed).
 2. It installs and opens. It appears in the Start menu as **Command Center**.
 
+## First launch
+
+The app opens on setup. It already lists the projects in your Claude Code history on this computer.
+To add your GitHub projects, click **Open GitHub's token page**, choose **All repositories**, click **Generate token**, and paste the token into the app.
+The token can only read, and it is kept in your computer's keychain, never in the data folder.
+Tick what matters and click **Add projects**. If you were using sample data, it is moved to `.archive` in the data folder, not deleted.
+
 ## Your data
 
 The app keeps everything in a folder called **Command Center** inside your **Documents** folder, as plain files.
-The first launch fills it with sample projects, marked "SAMPLE DATA" on screen. The **Open data folder** button opens it.
-Syncing that folder between the Mac and the PC comes in a later build.
+The **Data folder** button opens it. Syncing that folder between the Mac and the PC comes in a later build.

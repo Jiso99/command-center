@@ -1,4 +1,36 @@
 import type { Briefing } from './briefing'
+import type { Idea, ProjectColor } from './model'
+import type { ProjectDetail, ProjectSummary } from './projects'
+
+/** A project found during setup (GitHub repository and/or Claude Code folder). */
+export interface Candidate {
+  key: string
+  name: string
+  github?: string
+  folder?: string
+  description?: string
+  lastActive: string
+  sources: ('github' | 'claude-code')[]
+  suggested: boolean
+}
+
+export interface DiscoverResult {
+  candidates: Candidate[]
+  githubLogin?: string
+  githubError?: string
+}
+
+export interface IdeaRow extends Idea {
+  projectName?: string
+}
+
+export interface ProjectPatch {
+  name?: string
+  progress?: number
+  nextStep?: string
+  status?: 'active' | 'shelved' | 'done'
+  color?: ProjectColor
+}
 
 /** Requests the window can make of the engine. */
 export type EngineRequest =
@@ -6,6 +38,28 @@ export type EngineRequest =
   | { type: 'markDone'; projectId: string; commitmentId: string }
   | { type: 'pushBack'; projectId: string; commitmentId: string }
   | { type: 'resolveNeed'; projectId: string; itemId: string }
+  | { type: 'projects' }
+  | { type: 'project'; projectId: string }
+  | { type: 'updateProject'; projectId: string; patch: ProjectPatch }
+  | { type: 'createProject'; name: string; color?: ProjectColor }
+  | { type: 'addCommitment'; projectId: string; title: string; due?: string; estimateMinutes?: number }
+  | { type: 'setProgress'; projectId: string; commitmentId: string; progress: number }
+  | { type: 'capture'; text: string; projectId?: string }
+  | { type: 'ideas' }
+  | { type: 'setIdeaStatus'; ideaId: string; status: Idea['status'] }
+  | { type: 'promoteIdea'; ideaId: string; projectId: string }
+  | { type: 'setupState' }
+  | { type: 'discover'; token?: string }
+  | { type: 'import'; token?: string; picks: Candidate[]; archiveSamples: boolean }
+  | { type: 'archiveSamples' }
+  | { type: 'seedSample' }
+  | { type: 'syncGithub'; token?: string }
+  | { type: 'githubUser'; token: string }
+
+export interface SetupState {
+  isSample: boolean
+  projectCount: number
+}
 
 export interface EngineInit {
   type: 'init'
@@ -13,6 +67,7 @@ export interface EngineInit {
   /** ISO time the app was last opened on this computer. */
   lastSeenAt?: string
   name?: string
+  homeDir: string
 }
 
 /** Messages from the main process to the engine. */
@@ -25,12 +80,36 @@ export type FromEngine =
   | { type: 'response'; id: number; ok: false; error: string }
   | { type: 'changed' }
 
+export interface GithubStatus {
+  connected: boolean
+  login?: string
+}
+
 /** What the preload script exposes to the interface as `window.commandCenter`. */
 export interface CommandCenterApi {
   getBriefing(): Promise<Briefing>
   markDone(projectId: string, commitmentId: string): Promise<boolean>
   pushBack(projectId: string, commitmentId: string): Promise<boolean>
   resolveNeed(projectId: string, itemId: string): Promise<boolean>
+  projects(): Promise<ProjectSummary[]>
+  project(projectId: string): Promise<ProjectDetail | null>
+  updateProject(projectId: string, patch: ProjectPatch): Promise<void>
+  createProject(name: string, color?: ProjectColor): Promise<string>
+  addCommitment(projectId: string, title: string, due?: string, estimateMinutes?: number): Promise<string>
+  setProgress(projectId: string, commitmentId: string, progress: number): Promise<boolean>
+  capture(text: string, projectId?: string): Promise<Idea>
+  ideas(): Promise<IdeaRow[]>
+  setIdeaStatus(ideaId: string, status: Idea['status']): Promise<boolean>
+  promoteIdea(ideaId: string, projectId: string): Promise<boolean>
+  setupState(): Promise<SetupState>
+  discover(): Promise<DiscoverResult>
+  importProjects(picks: Candidate[], archiveSamples: boolean): Promise<number>
+  archiveSamples(): Promise<number>
+  seedSample(): Promise<boolean>
+  githubStatus(): Promise<GithubStatus>
+  connectGithub(token: string): Promise<GithubStatus>
+  disconnectGithub(): Promise<void>
+  openGithubTokenPage(): Promise<void>
   openDataFolder(): Promise<void>
   onChanged(listener: () => void): () => void
 }

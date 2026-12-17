@@ -1,7 +1,20 @@
 import { app, BrowserWindow, ipcMain, shell, utilityProcess, type UtilityProcess } from 'electron'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { EngineRequest, FromEngine, ToEngine } from '../shared/protocol'
+import os from 'node:os'
+import type { EngineRequest, FromEngine, GithubStatus, ToEngine } from '../shared/protocol'
+import { clearToken, loadToken, saveToken } from './secrets'
+
+/** Page where the owner makes a read-only GitHub token, with the form filled in. */
+const GITHUB_TOKEN_PAGE =
+  'https://github.com/settings/personal-access-tokens/new?name=Command%20Center&description=Lets%20Command%20Center%20see%20your%20projects%20(read%20only)&expires_in=366&contents=read&metadata=read'
+
+/** Requests the interface may send. Anything else is refused. */
+const FROM_WINDOW = new Set<EngineRequest['type']>([
+  'briefing', 'markDone', 'pushBack', 'resolveNeed', 'projects', 'project', 'updateProject', 'createProject',
+  'addCommitment', 'setProgress', 'capture', 'ideas', 'setIdeaStatus', 'promoteIdea', 'setupState', 'discover',
+  'import', 'archiveSamples', 'seedSample'
+])
 
 /**
  * Where the data folder lives. Defaults to "Command Center" in the user's
@@ -53,7 +66,13 @@ function startEngine(lastSeenAt: string | undefined): Promise<void> {
         else p.reject(new Error(msg.error))
       }
     })
-    const init: ToEngine = { type: 'init', dataDir: dataDir(), lastSeenAt, name: process.env.COMMAND_CENTER_NAME ?? 'Sam' }
+    const init: ToEngine = {
+      type: 'init',
+      dataDir: dataDir(),
+      lastSeenAt,
+      name: process.env.COMMAND_CENTER_NAME ?? 'Sam',
+      homeDir: process.env.COMMAND_CENTER_HOME ?? os.homedir()
+    }
     engine!.postMessage(init)
   })
 }
@@ -96,16 +115,67 @@ function createWindow(): void {
   window.on('closed', () => (window = undefined))
 }
 
-ipcMain.handle('cc:request', (_e, request: EngineRequest) => ask(request))
+ipcMain.handle('cc:request', async (_e, request: EngineRequest) => {
+  if (!request || !FROM_WINDOW.has(request.type)) throw new Error('Refused: unknown request')
+  // The token is added here, in the main process; the interface never sees it.
+  if (request.type === 'discover' || request.type === 'import') {
+    return ask({ ...request, token: await loadToken() })
+  }
+  return ask(request)
+})
 ipcMain.handle('cc:openDataFolder', async () => {
   await shell.openPath(dataDir())
 })
+
+let githubLogin: string | undefined
+
+ipcMain.handle('cc:github:status', async (): Promise<GithubStatus> => {
+  const token = await loadToken()
+  if (!token) return { connected: false }
+  if (!githubLogin) {
+    try {
+      githubLogin = ((await ask({ type: 'githubUser', token })) as { login: string }).login
+    } catch {
+      return { connected: true }
+    }
+  }
+  return { connected: true, login: githubLogin }
+})
+ipcMain.handle('cc:github:connect', async (_e, raw: string): Promise<GithubStatus> => {
+  const token = String(raw ?? '').trim()
+  if (!/^[A-Za-z0-9_]{20,255}$/.test(token)) throw new Error('That does not look like a GitHub token. Copy the whole token and paste it again.')
+  const user = (await ask({ type: 'githubUser', token })) as { login: string }
+  await saveToken(token)
+  githubLogin = user.login
+  void syncGithub()
+  return { connected: true, login: user.login }
+})
+ipcMain.handle('cc:github:disconnect', async () => {
+  githubLogin = undefined
+  await clearToken()
+})
+ipcMain.handle('cc:github:tokenPage', async () => {
+  await shell.openExternal(GITHUB_TOKEN_PAGE)
+})
+
+/** Brings in new commits from GitHub so "While you were away" stays real. */
+async function syncGithub(): Promise<void> {
+  const token = await loadToken()
+  if (!token) return
+  try {
+    await ask({ type: 'syncGithub', token })
+  } catch (err) {
+    console.error('[main] GitHub sync failed:', err)
+  }
+}
 
 app.whenReady().then(async () => {
   const lastSeenAt = await readLastSeen()
   await writeLastSeen(new Date())
   ready = startEngine(lastSeenAt)
   createWindow()
+  void ready.then(syncGithub)
+  setInterval(() => void syncGithub(), 30 * 60_000)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

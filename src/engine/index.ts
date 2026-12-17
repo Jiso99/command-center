@@ -4,7 +4,7 @@
  */
 import { watch, type FSWatcher } from 'node:fs'
 import type { FromEngine, ToEngine } from '../shared/protocol'
-import { seedIfEmpty } from './seed'
+import { ensureDataFolder } from './seed'
 import { EngineService } from './service'
 
 const port = process.parentPort
@@ -34,11 +34,12 @@ port.on('message', async (event: { data: ToEngine }) => {
     service = new EngineService({
       dataDir: msg.dataDir,
       lastSeenAt: msg.lastSeenAt ? new Date(msg.lastSeenAt) : undefined,
-      name: msg.name
+      name: msg.name,
+      homeDir: msg.homeDir
     })
-    const seeded = await seedIfEmpty(service.store, new Date())
+    await ensureDataFolder(service.store)
     watchDataFolder(service.store.dataDir)
-    send({ type: 'ready', seeded })
+    send({ type: 'ready', seeded: false })
     return
   }
   if (!service) {
