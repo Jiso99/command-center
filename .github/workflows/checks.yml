@@ -1,0 +1,65 @@
+name: Checks and installers
+
+# Runs every automated check on macOS and Windows 11, then builds the
+# installers and tests the installed app itself. Installers are attached
+# to the run as downloads.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            app: dist/mac-arm64/Command Center.app/Contents/MacOS/Command Center
+            installers: dist/*.dmg
+          - name: Windows
+            os: windows-latest
+            app: dist/win-unpacked/Command Center.exe
+            installers: dist/*.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: App tests (from source)
+        run: npx playwright test --trace off
+      - name: Build installers
+        run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: App tests (installed build)
+        run: npx playwright test --trace off
+        env:
+          COMMAND_CENTER_EXECUTABLE: ${{ github.workspace }}/${{ matrix.app }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Command-Center-${{ matrix.name }}
+          path: ${{ matrix.installers }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: docs/screenshots/
