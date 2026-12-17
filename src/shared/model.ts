@@ -8,6 +8,7 @@ import { z } from 'zod'
  *     projects/<project-id>/project.json      name, progress, status, needs-you items
  *     projects/<project-id>/commitments.json  things with a due date or owed to someone
  *     projects/<project-id>/activity.json     what got done, newest last
+ *     ideas.json                              ideas captured on the fly (Idea Lab)
  */
 
 /** A local date-time like "2026-12-17T23:59", or a date like "2026-12-19" (end of that day). */
@@ -32,6 +33,10 @@ export const ProjectFile = z.object({
   nextStep: z.string().optional(),
   lastWorkedAt: LocalDateTime.optional(),
   needsYou: z.array(NeedsYouItem).default([]),
+  /** "owner/repo" when the project was found on GitHub. */
+  github: z.string().optional(),
+  /** The folder on this computer where the work lives, when known. */
+  folder: z.string().optional(),
   /** True for the example projects created on first launch. */
   sample: z.boolean().default(false)
 })
@@ -50,6 +55,17 @@ export const Commitment = z.object({
 })
 export type Commitment = z.infer<typeof Commitment>
 export const CommitmentsFile = z.array(Commitment)
+
+/** An idea captured on the fly. Parked ideas never change the day's plan. */
+export const Idea = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1),
+  at: LocalDateTime,
+  projectId: z.string().optional(),
+  status: z.enum(['parked', 'promoted', 'archived']).default('parked')
+})
+export type Idea = z.infer<typeof Idea>
+export const IdeasFile = z.array(Idea)
 
 export const ActivityEntry = z.object({
   at: LocalDateTime,

@@ -4,6 +4,8 @@ import { parseLocal } from './model'
 /** Everything the morning briefing screen shows, already worked out. */
 export interface Briefing {
   greeting: string
+  /** One plain sentence under the greeting, e.g. "Two things need your call." */
+  summary: string
   /** e.g. "THU 17 DEC · 08:12" */
   stamp: string
   isSample: boolean
@@ -42,6 +44,8 @@ export interface AwayRow {
 }
 
 export interface Attention {
+  /** Active projects that got no attention this week. */
+  neglected: string[]
   moved: number
   total: number
   slices: { projectName: string; color: ProjectColor; percent: number }[]
@@ -78,16 +82,19 @@ export function buildBriefing(snapshot: StoreSnapshot, opts: BriefingOptions): B
   const plan = buildPlan(active, now)
   const [doFirst = null, ...rest] = plan
 
+  const needsYou = active.flatMap((p) =>
+    p.needsYou.map((n) => ({ projectId: p.id, itemId: n.id, projectName: p.name, question: n.question }))
+  )
+  const away = whileAway(snapshot.projects, now, opts.lastSeenAt)
   return {
-    greeting: greeting(now, opts.name),
+    greeting: headline(now, opts.name, doFirst),
+    summary: summary(away.length, needsYou.length, doFirst),
     stamp: stamp(now),
     isSample: snapshot.projects.some((p) => p.sample),
     doFirst,
     thenToday: rest.slice(0, 4),
-    needsYou: active.flatMap((p) =>
-      p.needsYou.map((n) => ({ projectId: p.id, itemId: n.id, projectName: p.name, question: n.question }))
-    ),
-    whileAway: whileAway(snapshot.projects, now, opts.lastSeenAt),
+    needsYou,
+    whileAway: away,
     attention: attention(active, now),
     nudges: nudges(active, now),
     problems: snapshot.problems,
@@ -161,6 +168,32 @@ export function dueLabel(due: Date, now: Date): string {
   return `due ${MONTHS[due.getMonth()]!.charAt(0)}${MONTHS[due.getMonth()]!.slice(1).toLowerCase()} ${due.getDate()}`
 }
 
+/** The greeting plus one honest line about where things stand. */
+export function headline(now: Date, name: string | undefined, first: PlanItem | null): string {
+  const hello = greeting(now, name)
+  if (!first) return `${hello}. Nothing is due.`
+  if (first.overdue) return `${hello}. One thing is overdue.`
+  if ((first.progress ?? 0) >= 75) return `${hello}. You're one push from done.`
+  return `${hello}.`
+}
+
+const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+const count = (n: number) => NUMBER_WORDS[n] ?? String(n)
+
+export function summary(awayCount: number, needsYouCount: number, first: PlanItem | null): string {
+  const parts: string[] = []
+  if (awayCount > 0) parts.push(`${count(awayCount)} ${awayCount === 1 ? 'thing' : 'things'} finished while you were away.`)
+  if (needsYouCount > 0) parts.push(`${count(needsYouCount)} ${needsYouCount === 1 ? 'thing needs' : 'things need'} your call.`)
+  if (first) {
+    const due = first.detail.split(' · ').find((d) => d.startsWith('due') || d.startsWith('overdue'))
+    const at = first.progress !== null ? ` is at ${first.progress}%` : ''
+    if (at && due) parts.push(`${first.title}${at} and ${due}.`)
+    else if (at) parts.push(`${first.title}${at}.`)
+    else if (due) parts.push(`${first.title} is ${due}.`)
+  }
+  return parts.join(' ') || 'A clear board. Pick the project closest to done.'
+}
+
 export function greeting(now: Date, name?: string): string {
   const h = now.getHours()
   const part = h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
@@ -202,7 +235,12 @@ export function attention(projects: Project[], now: Date): Attention {
   const slices = counts
     .map(({ p, n }) => ({ projectName: p.name, color: p.color, percent: total ? Math.round((n / total) * 100) : 0 }))
     .sort((a, b) => b.percent - a.percent)
-  return { moved: counts.filter((c) => c.n > 0).length, total: projects.length, slices }
+  return {
+    neglected: counts.filter((c) => c.n === 0).map((c) => c.p.name),
+    moved: counts.filter((c) => c.n > 0).length,
+    total: projects.length,
+    slices
+  }
 }
 
 function nudges(projects: Project[], now: Date): Nudge[] {

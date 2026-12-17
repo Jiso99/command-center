@@ -1,11 +1,16 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { ZodType } from 'zod'
+import { slugify } from '../shared/projects'
 import {
   ActivityFile,
   CommitmentsFile,
+  IdeasFile,
+  ProjectColor,
   ProjectFile,
   formatLocal,
+  type ActivityEntry,
+  type Idea,
   type Commitment,
   type Project,
   type StoreProblem,
@@ -170,6 +175,163 @@ export class Store {
     project.lastWorkedAt = formatLocal(now)
     await this.writeJson(rel, project)
     await this.logActivity(projectId, `Handled: ${item.question}`, now)
+    return true
+  }
+
+  // ----- Projects -----------------------------------------------------------
+
+  private async readProject(projectId: string): Promise<ProjectFile> {
+    const problems: StoreProblem[] = []
+    const project = await this.readJson(path.join('projects', projectId, 'project.json'), ProjectFile, problems)
+    if (!project) throw new Error(problems[0]?.message ?? 'Could not read project')
+    return project
+  }
+
+  async updateProject(
+    projectId: string,
+    patch: Partial<Pick<ProjectFile, 'name' | 'progress' | 'nextStep' | 'status' | 'color'>>,
+    now: Date
+  ): Promise<void> {
+    const project = await this.readProject(projectId)
+    const before = project.progress
+    const clean = ProjectFile.partial().parse(patch)
+    Object.assign(project, Object.fromEntries(Object.entries(clean).filter(([k]) => k in patch)))
+    project.lastWorkedAt = formatLocal(now)
+    await this.writeJson(path.join('projects', projectId, 'project.json'), project)
+    if (patch.status === 'done') await this.logActivity(projectId, 'Project finished. 100%.', now)
+    else if (patch.progress !== undefined && patch.progress !== before) {
+      await this.logActivity(projectId, `Progress ${before}% to ${patch.progress}%.`, now)
+    }
+  }
+
+  /** Picks a project id that is not taken yet. */
+  async freeProjectId(name: string): Promise<string> {
+    const base = slugify(name)
+    let id = base
+    for (let i = 2; ; i++) {
+      try {
+        await fs.access(this.safePath('projects', id))
+        id = `${base}-${i}`
+      } catch {
+        return id
+      }
+    }
+  }
+
+  async createProject(
+    input: { name: string; color?: ProjectColor; github?: string; folder?: string; lastWorkedAt?: string; nextStep?: string },
+    activity: ActivityEntry[] = []
+  ): Promise<string> {
+    const id = await this.freeProjectId(input.name)
+    const project = ProjectFile.parse({ ...input, status: 'active', progress: 0, needsYou: [], sample: false })
+    await this.writeJson(path.join('projects', id, 'project.json'), project)
+    await this.writeJson(path.join('projects', id, 'commitments.json'), [])
+    await this.writeJson(path.join('projects', id, 'activity.json'), activity)
+    return id
+  }
+
+  /** Adds activity entries that are not there yet (used for GitHub updates). Returns how many were new. */
+  async mergeActivity(projectId: string, entries: ActivityEntry[]): Promise<number> {
+    const rel = path.join('projects', projectId, 'activity.json')
+    const problems: StoreProblem[] = []
+    const list = (await this.readJson(rel, ActivityFile, problems, [])) ?? []
+    const seen = new Set(list.map((a) => `${a.at}|${a.text}`))
+    const fresh = entries.filter((e) => !seen.has(`${e.at}|${e.text}`))
+    if (fresh.length === 0) return 0
+    list.push(...fresh)
+    list.sort((a, b) => a.at.localeCompare(b.at))
+    await this.writeJson(rel, list.slice(-200))
+    const project = await this.readProject(projectId)
+    const newest = list[list.length - 1]!.at
+    if (!project.lastWorkedAt || project.lastWorkedAt < newest) {
+      project.lastWorkedAt = newest
+      await this.writeJson(path.join('projects', projectId, 'project.json'), project)
+    }
+    return fresh.length
+  }
+
+  /**
+   * Moves the sample projects out of the way, into ".archive" inside the data folder.
+   * Nothing is deleted.
+   */
+  async archiveSamples(): Promise<number> {
+    const snap = await this.load()
+    let moved = 0
+    for (const p of snap.projects.filter((x) => x.sample)) {
+      const from = this.safePath('projects', p.id)
+      const to = this.safePath('.archive', `sample-${p.id}-${Date.now()}`)
+      await fs.mkdir(path.dirname(to), { recursive: true })
+      await fs.rename(from, to)
+      moved++
+    }
+    return moved
+  }
+
+  // ----- Commitments ---------------------------------------------------------
+
+  async addCommitment(
+    projectId: string,
+    input: { title: string; due?: string; estimateMinutes?: number; owedTo?: string },
+    now: Date
+  ): Promise<string> {
+    await this.readProject(projectId)
+    let id = slugify(input.title)
+    await this.updateCommitments(projectId, (list) => {
+      const taken = new Set(list.map((c) => c.id))
+      for (let i = 2; taken.has(id); i++) id = `${slugify(input.title)}-${i}`
+      list.push({ id, title: input.title.trim(), due: input.due || undefined, estimateMinutes: input.estimateMinutes, owedTo: input.owedTo || undefined, progress: 0, timesPushedBack: 0, done: false })
+      return true
+    })
+    await this.touchProject(projectId, now)
+    return id
+  }
+
+  async setCommitmentProgress(projectId: string, commitmentId: string, progress: number): Promise<boolean> {
+    const value = Math.max(0, Math.min(100, Math.round(progress)))
+    return this.updateCommitments(projectId, (list) => {
+      const c = list.find((x) => x.id === commitmentId)
+      if (!c || c.done) return false
+      c.progress = value
+      return true
+    })
+  }
+
+  // ----- Ideas ---------------------------------------------------------------
+
+  async ideas(): Promise<Idea[]> {
+    const problems: StoreProblem[] = []
+    return (await this.readJson('ideas.json', IdeasFile, problems, [])) ?? []
+  }
+
+  async capture(text: string, projectId: string | undefined, now: Date): Promise<Idea> {
+    const trimmed = text.trim()
+    if (!trimmed) throw new Error('Nothing to capture')
+    if (projectId) await this.readProject(projectId)
+    const list = await this.ideas()
+    const idea: Idea = { id: `idea-${now.getTime().toString(36)}-${list.length}`, text: trimmed, at: formatLocal(now), projectId, status: 'parked' }
+    list.push(idea)
+    await this.writeJson('ideas.json', list)
+    return idea
+  }
+
+  async setIdeaStatus(ideaId: string, status: Idea['status']): Promise<boolean> {
+    const list = await this.ideas()
+    const idea = list.find((i) => i.id === ideaId)
+    if (!idea) return false
+    idea.status = status
+    await this.writeJson('ideas.json', list)
+    return true
+  }
+
+  /** Turns an idea into a task in a project. */
+  async promoteIdea(ideaId: string, projectId: string, now: Date): Promise<boolean> {
+    const list = await this.ideas()
+    const idea = list.find((i) => i.id === ideaId)
+    if (!idea) return false
+    await this.addCommitment(projectId, { title: idea.text }, now)
+    idea.status = 'promoted'
+    idea.projectId = projectId
+    await this.writeJson('ideas.json', list)
     return true
   }
 

@@ -19,9 +19,10 @@ The app notices changes as soon as a file is saved.
 projects/<project-id>/project.json      name, progress (0-100), status, next step, things that need you
 projects/<project-id>/commitments.json  anything with a due date or owed to someone
 projects/<project-id>/activity.json     what got done, newest last
+ideas.json                              ideas captured on the fly (Idea Lab)
 
 Dates are local time: "2026-12-17T23:59", or just "2026-12-19" for the end of that day.
-The first projects are SAMPLE DATA. Delete their folders when you add your own.
+Sample projects are marked "sample": true. Setup moves them into .archive when you add your own.
 `
 
 /** Example projects, dated relative to the first launch so the briefing looks alive. */
@@ -94,9 +95,16 @@ export function sampleProjects(now: Date): SeedProject[] {
   ]
 }
 
-/** Creates the data folder with sample projects if it does not exist yet. Returns true if it seeded. */
-export async function seedIfEmpty(store: Store, now: Date): Promise<boolean> {
-  if (await store.exists()) return false
+/** Makes sure the data folder exists, with its README. */
+export async function ensureDataFolder(store: Store): Promise<void> {
+  await fs.mkdir(store.projectsDir, { recursive: true })
+  const readme = store.safePath('README.txt')
+  await fs.access(readme).catch(() => fs.writeFile(readme, README, 'utf8'))
+}
+
+/** Fills an empty data folder with the sample projects. Returns true if it did. */
+export async function seedSamples(store: Store, now: Date): Promise<boolean> {
+  if ((await store.load()).projects.length > 0) return false
   for (const s of sampleProjects(now)) {
     const dir = path.join('projects', s.id)
     await store.writeJson(path.join(dir, 'project.json'), { status: 'active', needsYou: [], ...s.project })
@@ -106,6 +114,6 @@ export async function seedIfEmpty(store: Store, now: Date): Promise<boolean> {
     )
     await store.writeJson(path.join(dir, 'activity.json'), s.activity)
   }
-  await fs.writeFile(store.safePath('README.txt'), README, 'utf8')
+  await ensureDataFolder(store)
   return true
 }

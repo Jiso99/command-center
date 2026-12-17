@@ -1,14 +1,33 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Briefing } from '../shared/briefing'
 import type { CommandCenterApi, EngineRequest } from '../shared/protocol'
 
-const request = (r: EngineRequest) => ipcRenderer.invoke('cc:request', r)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const request = (r: EngineRequest): Promise<any> => ipcRenderer.invoke('cc:request', r)
 
 const api: CommandCenterApi = {
-  getBriefing: () => request({ type: 'briefing' }) as Promise<Briefing>,
-  markDone: (projectId, commitmentId) => request({ type: 'markDone', projectId, commitmentId }) as Promise<boolean>,
-  pushBack: (projectId, commitmentId) => request({ type: 'pushBack', projectId, commitmentId }) as Promise<boolean>,
-  resolveNeed: (projectId, itemId) => request({ type: 'resolveNeed', projectId, itemId }) as Promise<boolean>,
+  getBriefing: () => request({ type: 'briefing' }),
+  markDone: (projectId, commitmentId) => request({ type: 'markDone', projectId, commitmentId }),
+  pushBack: (projectId, commitmentId) => request({ type: 'pushBack', projectId, commitmentId }),
+  resolveNeed: (projectId, itemId) => request({ type: 'resolveNeed', projectId, itemId }),
+  projects: () => request({ type: 'projects' }),
+  project: (projectId) => request({ type: 'project', projectId }),
+  updateProject: (projectId, patch) => request({ type: 'updateProject', projectId, patch }),
+  createProject: (name, color) => request({ type: 'createProject', name, color }),
+  addCommitment: (projectId, title, due, estimateMinutes) => request({ type: 'addCommitment', projectId, title, due, estimateMinutes }),
+  setProgress: (projectId, commitmentId, progress) => request({ type: 'setProgress', projectId, commitmentId, progress }),
+  capture: (text, projectId) => request({ type: 'capture', text, projectId }),
+  ideas: () => request({ type: 'ideas' }),
+  setIdeaStatus: (ideaId, status) => request({ type: 'setIdeaStatus', ideaId, status }),
+  promoteIdea: (ideaId, projectId) => request({ type: 'promoteIdea', ideaId, projectId }),
+  setupState: () => request({ type: 'setupState' }),
+  discover: () => request({ type: 'discover' }),
+  importProjects: (picks, archiveSamples) => request({ type: 'import', picks, archiveSamples }),
+  archiveSamples: () => request({ type: 'archiveSamples' }),
+  seedSample: () => request({ type: 'seedSample' }),
+  githubStatus: () => ipcRenderer.invoke('cc:github:status'),
+  connectGithub: (token) => ipcRenderer.invoke('cc:github:connect', token),
+  disconnectGithub: () => ipcRenderer.invoke('cc:github:disconnect'),
+  openGithubTokenPage: () => ipcRenderer.invoke('cc:github:tokenPage'),
   openDataFolder: () => ipcRenderer.invoke('cc:openDataFolder'),
   onChanged: (listener) => {
     const handler = () => listener()

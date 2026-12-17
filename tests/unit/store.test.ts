@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { seedIfEmpty } from '../../src/engine/seed'
+import { ensureDataFolder, seedSamples } from '../../src/engine/seed'
 import { EngineService } from '../../src/engine/service'
 import { Store } from '../../src/engine/store'
 import type { Briefing } from '../../src/shared/briefing'
@@ -18,12 +18,12 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }))
 describe('store', () => {
   it('seeds sample projects once, as readable files', async () => {
     const store = new Store(dir)
-    expect(await seedIfEmpty(store, NOW)).toBe(true)
-    expect(await seedIfEmpty(store, NOW)).toBe(false)
+    expect(await seedSamples(store, NOW)).toBe(true)
+    expect(await seedSamples(store, NOW)).toBe(false)
     const snap = await store.load()
     expect(snap.problems).toEqual([])
     expect(snap.projects.map((p) => p.id)).toContain('school')
-    expect(readFileSync(path.join(dir, 'README.txt'), 'utf8')).toContain('SAMPLE DATA')
+    expect(readFileSync(path.join(dir, 'README.txt'), 'utf8')).toContain('sample')
   })
 
   it('refuses to touch anything outside the data folder', () => {
@@ -43,7 +43,7 @@ describe('store', () => {
 
   it('reports broken files without losing the rest', async () => {
     const store = new Store(dir)
-    await seedIfEmpty(store, NOW)
+    await seedSamples(store, NOW)
     writeFileSync(path.join(dir, 'projects', 'school', 'project.json'), '{ nope')
     writeFileSync(path.join(dir, 'projects', 'nqdesk', 'commitments.json'), JSON.stringify([{ id: 'x' }]))
     const snap = await store.load()
@@ -57,7 +57,7 @@ describe('store', () => {
 
   it('marks done, pushes back and resolves, writing to disk', async () => {
     const service = new EngineService({ dataDir: dir, clock: () => NOW })
-    await seedIfEmpty(service.store, NOW)
+    await seedSamples(service.store, NOW)
 
     expect(await service.handle({ type: 'pushBack', projectId: 'school', commitmentId: 'essay-draft' })).toBe(true)
     let saved = JSON.parse(readFileSync(path.join(dir, 'projects', 'school', 'commitments.json'), 'utf8'))

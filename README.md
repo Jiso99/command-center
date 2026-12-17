@@ -4,7 +4,7 @@ A desktop app for Mac and Windows that keeps every project, commitment and Claud
 
 **The goal:** help everyone who is a "90%er" reach 100% on whatever they are working on. Every feature is judged by whether it gets things past the finish line.
 
-Status: first build. The morning briefing works with real files on Mac and Windows. See [how to install it](docs/install.md).
+Status: second build. Setup finds your projects on GitHub and in Claude Code history; the briefing, project cards and Idea Lab work with real files on Mac and Windows. See [how to install it](docs/install.md).
 
 ![Morning briefing](docs/screenshots/briefing.png)
 
@@ -32,7 +32,8 @@ npm run package    # build installers into dist/
 - `src/main` opens the window and starts the engine.
 - `src/engine` is the background process that owns the data folder.
 - `src/renderer` is the interface (React).
-- `src/shared` is the data format and the briefing logic, shared by both.
+- `src/shared` is the data format, the briefing and project-card logic, shared by both.
+- `src/engine/discover.ts` finds projects on GitHub and in Claude Code history for setup.
 
 ## Documents
 

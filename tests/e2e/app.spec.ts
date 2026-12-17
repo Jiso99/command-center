@@ -1,7 +1,8 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { FAKE_TOKEN, fakeClaudeHistory, startFakeGithub } from '../helpers/fake-github'
 
 /** Screenshots are saved here as proof of what the app looks like. */
 const SHOTS = path.join(__dirname, '..', '..', 'docs', 'screenshots')
@@ -9,6 +10,15 @@ const SHOTS = path.join(__dirname, '..', '..', 'docs', 'screenshots')
 let tmp: string
 let app: ElectronApplication
 let page: Page
+let github: Awaited<ReturnType<typeof startFakeGithub>>
+
+test.beforeAll(async () => {
+  github = await startFakeGithub()
+  mkdirSync(SHOTS, { recursive: true })
+})
+test.afterAll(async () => {
+  await github.close()
+})
 
 async function launch(): Promise<void> {
   // COMMAND_CENTER_EXECUTABLE points at an installed/packaged app to test the real build.
@@ -22,16 +32,29 @@ async function launch(): Promise<void> {
     env: {
       ...process.env,
       COMMAND_CENTER_DATA: path.join(tmp, 'data'),
-      COMMAND_CENTER_PROFILE: path.join(tmp, 'profile')
+      COMMAND_CENTER_PROFILE: path.join(tmp, 'profile'),
+      COMMAND_CENTER_HOME: path.join(tmp, 'home'),
+      COMMAND_CENTER_GITHUB_API: github.url
     }
   })
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1280, height: 940 })
+}
+
+/** First launch lands on setup; this picks the sample data instead. */
+async function useSampleData(): Promise<void> {
+  await page.getByRole('button', { name: 'Show me sample data first' }).click()
   await page.getByTestId('do-first').waitFor()
+}
+
+async function shot(name: string): Promise<void> {
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: path.join(SHOTS, name), fullPage: true })
 }
 
 test.beforeEach(async () => {
   tmp = mkdtempSync(path.join(os.tmpdir(), 'cc-e2e-'))
+  fakeClaudeHistory(fs, path, path.join(tmp, 'home'), [path.join(tmp, 'code', 'school-essays'), path.join(tmp, 'code', 'NQDesk')])
   await launch()
 })
 
@@ -40,61 +63,132 @@ test.afterEach(async () => {
   rmSync(tmp, { recursive: true, force: true })
 })
 
-test('first launch shows the morning briefing from sample data', async () => {
+test('first launch finds real projects from GitHub and Claude Code', async () => {
+  await expect(page.getByRole('heading', { name: "Let's find your work." })).toBeVisible()
+  // Before GitHub is connected, the Claude Code history is already found.
+  await expect(page.getByTestId('candidates')).toContainText('School essays')
+  await shot('setup-start.png')
+
+  await page.getByLabel('GitHub token').fill(FAKE_TOKEN)
+  await page.getByRole('button', { name: 'Connect' }).click()
+  await expect(page.getByTestId('github-card')).toContainText('Connected as sam')
+  await expect(page.getByTestId('candidates')).toContainText('Roblox obby')
+  // NQDesk is both on GitHub and in Claude Code: one row, two sources.
+  await expect(page.locator('.cand', { hasText: 'NQDesk' })).toHaveCount(1)
+  await expect(page.locator('.cand', { hasText: 'Old site' }).getByRole('checkbox')).not.toBeChecked()
+  await shot('setup-found.png')
+
+  await page.getByRole('button', { name: /Add 3 projects/ }).click()
+  await expect(page.getByTestId('while-away')).toContainText('Tune the entry filter.')
+  await expect(page.getByText('SAMPLE DATA')).toHaveCount(0)
+
+  await page.getByRole('button', { name: /^Projects/ }).click()
+  await expect(page.getByTestId('project-card')).toHaveCount(3)
+  await shot('projects-real.png')
+
+  // The token never lands in the data folder.
+  const all = fs.readdirSync(path.join(tmp, 'data'), { recursive: true }) as string[]
+  for (const f of all) {
+    const full = path.join(tmp, 'data', f)
+    if (fs.statSync(full).isFile()) expect(readFileSync(full, 'utf8')).not.toContain(FAKE_TOKEN)
+  }
+})
+
+test('sample data shows the design G briefing', async () => {
+  await useSampleData()
   await expect(page.getByTestId('do-first')).toContainText('Finish the essay draft')
   await expect(page.getByTestId('do-first')).toContainText('60% DONE')
-  await expect(page.getByText('SAMPLE DATA')).toBeVisible()
+  await expect(page.getByTestId('sample-banner')).toBeVisible()
   await expect(page.getByTestId('then-today')).toContainText('Review the backtest results')
   await expect(page.getByTestId('needs-you')).toContainText('NEEDS YOU · 2')
-  await expect(page.getByTestId('while-away')).toContainText('Leaderboard drafted')
-  await expect(page.getByTestId('attention')).toContainText('projects moved')
+  await expect(page.getByTestId('attention')).toContainText('Family business and NQDesk got none of you this week.')
   await expect(page.getByText('NQDesk is going cold.')).toBeVisible()
   await expect(page.getByText(/pushed "Clean up the mailing list" back 3 times/)).toBeVisible()
   await expect(page.getByText('Roblox game is at 92%.')).toBeVisible()
-
-  // The sample data was written as readable files in the data folder.
-  const file = path.join(tmp, 'data', 'projects', 'school', 'commitments.json')
-  expect(JSON.parse(readFileSync(file, 'utf8'))[0].title).toBe('Finish the essay draft')
-
-  mkdirSync(SHOTS, { recursive: true })
-  await page.waitForTimeout(400)
-  await page.screenshot({ path: path.join(SHOTS, 'briefing.png'), fullPage: true })
+  await shot('briefing.png')
 })
 
-test('marking the first task done saves it and moves the plan along', async () => {
-  await page.getByRole('button', { name: 'Mark done' }).first().click()
-  await expect(page.getByTestId('do-first')).not.toContainText('Finish the essay draft')
+test('taking the first task to 100% saves it and moves the plan along', async () => {
+  await useSampleData()
+  await page.getByRole('button', { name: 'Take it to 100%' }).click()
   await expect(page.getByTestId('do-first')).toContainText('Review the backtest results')
   await expect(page.getByTestId('while-away')).toContainText('Finished: Finish the essay draft.')
-
-  const file = path.join(tmp, 'data', 'projects', 'school', 'commitments.json')
-  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  const saved = JSON.parse(readFileSync(path.join(tmp, 'data', 'projects', 'school', 'commitments.json'), 'utf8'))
   expect(saved[0].done).toBe(true)
 })
 
 test('pushing a task to tomorrow counts the push-back', async () => {
+  await useSampleData()
   await page.getByRole('button', { name: 'Push to tomorrow' }).click()
   const file = path.join(tmp, 'data', 'projects', 'school', 'commitments.json')
   await expect.poll(() => JSON.parse(readFileSync(file, 'utf8'))[0].timesPushedBack).toBe(1)
   await expect(page.getByTestId('do-first')).not.toContainText('Finish the essay draft')
 })
 
+test('a project card opens into done, now, next and needs you', async () => {
+  await useSampleData()
+  await page.getByRole('button', { name: /^Projects/ }).click()
+  await expect(page.getByTestId('project-card').first()).toContainText('Roblox game')
+  await shot('projects.png')
+
+  await page.getByRole('button', { name: 'Open School' }).click()
+  await expect(page.getByTestId('col-now')).toContainText('Finish the essay draft')
+  await expect(page.getByTestId('col-next')).toContainText('Read chapter 7')
+  await expect(page.getByTestId('col-done')).toContainText('Essay outline finished.')
+
+  await page.getByLabel('New task').fill('Email the teacher')
+  await page.getByLabel('How long').selectOption('15')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByTestId('col-next')).toContainText('Email the teacher')
+
+  const slider = page.getByLabel('Progress on Finish the essay draft')
+  await slider.focus()
+  for (let i = 0; i < 6; i++) await slider.press('ArrowRight')
+  const file = path.join(tmp, 'data', 'projects', 'school', 'commitments.json')
+  await expect.poll(() => JSON.parse(readFileSync(file, 'utf8'))[0].progress).toBe(90)
+  await shot('project.png')
+
+  await page.getByRole('button', { name: /^Briefing/ }).click()
+  await expect(page.getByTestId('do-first')).toContainText('ONE PUSH FROM DONE')
+})
+
+test('space opens capture, and ideas are parked without changing the plan', async () => {
+  await useSampleData()
+  const plan = await page.getByTestId('then-today').innerText()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('dialog', { name: 'Capture a thought' })).toBeVisible()
+  await page.getByLabel('Your idea').fill('Add a pet shop to the obby')
+  await page.getByLabel('Where it belongs').selectOption({ label: 'Roblox game' })
+  await shot('capture.png')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toContainText("Parked for Roblox game. Today's plan is unchanged.")
+  expect(await page.getByTestId('then-today').innerText()).toBe(plan)
+
+  await page.getByRole('button', { name: 'Idea Lab' }).click()
+  await expect(page.getByTestId('idea')).toContainText('Add a pet shop to the obby')
+  await shot('ideas.png')
+  await page.getByRole('button', { name: 'Make it a task' }).click()
+  await expect(page.getByTestId('idea')).toHaveCount(0)
+})
+
 test('editing a file in the data folder updates the screen on its own', async () => {
+  await useSampleData()
   const file = path.join(tmp, 'data', 'projects', 'command-center', 'commitments.json')
   writeFileSync(file, JSON.stringify([{ id: 'ship', title: 'Ship the first build', due: '2000-01-01' }], null, 2))
   await expect(page.getByTestId('do-first')).toContainText('Ship the first build')
-  await expect(page.getByTestId('do-first')).toContainText('overdue')
+  await expect(page.getByTestId('do-first')).toContainText('OVERDUE')
 })
 
 test('a broken file is reported instead of crashing', async () => {
+  await useSampleData()
   writeFileSync(path.join(tmp, 'data', 'projects', 'nqdesk', 'project.json'), '{ not json')
-  await expect(page.getByTestId('problems')).toContainText('projects/nqdesk/project.json'.replace(/\//g, path.sep))
+  await expect(page.getByTestId('problems')).toContainText(path.join('projects', 'nqdesk', 'project.json'))
   await expect(page.getByTestId('do-first')).toContainText('Finish the essay draft')
-  await page.screenshot({ path: path.join(SHOTS, 'broken-file.png') })
 })
 
 test('the window stays usable at a small size', async () => {
+  await useSampleData()
   await page.setViewportSize({ width: 900, height: 700 })
   await expect(page.getByTestId('do-first')).toBeVisible()
-  await page.screenshot({ path: path.join(SHOTS, 'briefing-small.png'), fullPage: true })
+  await shot('briefing-small.png')
 })
