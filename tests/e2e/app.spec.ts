@@ -163,6 +163,8 @@ test('a project card opens into done, now, next and needs you', async () => {
 
 test('space opens capture, and ideas are parked without changing the plan', async () => {
   await useSampleData()
+  // Wait for the plan to finish loading before remembering it.
+  await expect(page.getByTestId('then-today')).toContainText('Review the backtest results')
   const plan = await page.getByTestId('then-today').innerText()
   await page.keyboard.press('Space')
   await expect(page.getByRole('dialog', { name: 'Capture a thought' })).toBeVisible()
