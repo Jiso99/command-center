@@ -2,7 +2,9 @@
 
 A desktop app for Mac and Windows that keeps every project, commitment and Claude run in one place.
 
-Status: planning is done, the first build has not started.
+Status: first build. The morning briefing works with real files on Mac and Windows. See [how to install it](docs/install.md).
+
+![Morning briefing](docs/screenshots/briefing.png)
 
 ## What it does
 
@@ -16,7 +18,22 @@ Status: planning is done, the first build has not started.
 
 The MVP is finished when the app can be used to continue its own development.
 
+## For whoever works on the code
+
+```
+npm install
+npm run dev        # run the app with live reload
+npm run check      # type check, unit tests, build, and app tests
+npm run package    # build installers into dist/
+```
+
+- `src/main` opens the window and starts the engine.
+- `src/engine` is the background process that owns the data folder.
+- `src/renderer` is the interface (React).
+- `src/shared` is the data format and the briefing logic, shared by both.
+
 ## Documents
 
 - [Product and architecture plan](docs/plan.md)
 - [Design reference](design/README.md)
+- [Installing the app](docs/install.md)
